@@ -804,6 +804,7 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
     ] {
       guard access.permits(name + ".watch"), watched.contains(name) != on else { continue }
       if on { watched.insert(name) } else { watched.remove(name) }
+      if !on && name == "charge" { charge = [:] }
       if on && name != "charge" {
         send(name + ".get") { _ in }
       }

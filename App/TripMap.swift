@@ -33,10 +33,13 @@ struct TripMap: View {
         }
       }
       if route.start == route.end {
-        Marker("Trip location", systemImage: "mappin", coordinate: route.start.coordinate).tint(.diaa)
+        Marker("Start and finish", systemImage: "mappin", coordinate: route.start.coordinate)
+          .tint(Color.diaa)
       } else {
-        Marker("Start", systemImage: "location.fill", coordinate: route.start.coordinate).tint(.diaa)
-        Marker("End", systemImage: "flag.checkered", coordinate: route.end.coordinate).tint(.indigo)
+        Marker("Start", systemImage: "location.fill", coordinate: route.start.coordinate)
+          .tint(Color.diaa)
+        Marker("End", systemImage: "flag.checkered", coordinate: route.end.coordinate)
+          .tint(Color.indigo)
       }
     }
     .mapStyle(.standard(pointsOfInterest: .excludingAll))
