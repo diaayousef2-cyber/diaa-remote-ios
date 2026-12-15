@@ -1,0 +1,30 @@
+name: DiaaRemote
+options:
+  xcodeVersion: '26.0'
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    SUPPORTS_MACCATALYST: NO
+    PRODUCT_BUNDLE_IDENTIFIER: com.diaa.tool.remote.ipad
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  DiaaRemote:
+    type: application
+    platform: iOS
+    sources: [App]
+    info:
+      path: Generated/Info.plist
+      properties:
+        CFBundleDisplayName: Diaa Remote
+        UILaunchScreen: {}
+        NSBluetoothAlwaysUsageDescription: Find and control your paired DiaaTool receiver over Bluetooth LE.
+        NSLocalNetworkUsageDescription: Connect to DiaaTool for controls, live video, and local file transfers.
+        NSPhotoLibraryAddUsageDescription: Save selected car photos and recordings to your Photos library.
+        NSBonjourServices: ["_diaatool._tcp"]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]

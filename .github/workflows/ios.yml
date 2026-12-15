@@ -1,0 +1,29 @@
+name: iOS build and tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: bash check-mac.sh
+      - name: Package the unsigned device build
+        run: |
+          mkdir -p build/package/Payload
+          ditto build/DerivedData/Build/Products/Release-iphoneos/DiaaRemote.app build/package/Payload/DiaaRemote.app
+          ditto -c -k --keepParent build/package/Payload build/DiaaRemote-unsigned.ipa
+      - uses: actions/upload-artifact@v6
+        with:
+          name: DiaaRemote-unsigned
+          path: build/DiaaRemote-unsigned.ipa
+          if-no-files-found: error

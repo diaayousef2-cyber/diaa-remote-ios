@@ -1,0 +1,78 @@
+// !$*UTF8*$!
+{
+ archiveVersion = 1;
+ classes = {};
+ objectVersion = 77;
+ objects = {
+  D10000000000000000000001 = {
+   isa = PBXProject;
+   attributes = { BuildIndependentTargetsInParallel = YES; LastUpgradeCheck = 2600; };
+   buildConfigurationList = D10000000000000000000002;
+   developmentRegion = en;
+   hasScannedForEncodings = 0;
+   knownRegions = (en, Base);
+   mainGroup = D10000000000000000000003;
+   productRefGroup = D10000000000000000000004;
+   preferredProjectObjectVersion = 77;
+   projectDirPath = "";
+   projectRoot = "";
+   targets = (D10000000000000000000005);
+  };
+  D10000000000000000000002 = {isa = XCConfigurationList; buildConfigurations = (D10000000000000000000006,D10000000000000000000007); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+  D10000000000000000000003 = {isa = PBXGroup; children = (D10000000000000000000008,D10000000000000000000004); sourceTree = "<group>"; };
+  D10000000000000000000004 = {isa = PBXGroup; children = (D10000000000000000000009); name = Products; sourceTree = "<group>"; };
+  D10000000000000000000005 = {
+   isa = PBXNativeTarget;
+   buildConfigurationList = D1000000000000000000000A;
+   buildPhases = (D1000000000000000000000B,D1000000000000000000000C,D1000000000000000000000D);
+   buildRules = ();
+   dependencies = ();
+   fileSystemSynchronizedGroups = (D10000000000000000000008);
+   name = DiaaRemote;
+   productName = DiaaRemote;
+   productReference = D10000000000000000000009;
+   productType = "com.apple.product-type.application";
+  };
+  D10000000000000000000006 = {isa = XCBuildConfiguration; buildSettings = {SDKROOT = iphoneos; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG; ENABLE_TESTABILITY = YES; ONLY_ACTIVE_ARCH = YES; }; name = Debug; };
+  D10000000000000000000007 = {isa = XCBuildConfiguration; buildSettings = {SDKROOT = iphoneos; SWIFT_COMPILATION_MODE = wholemodule; SWIFT_OPTIMIZATION_LEVEL = "-O"; DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym"; }; name = Release; };
+  D10000000000000000000008 = {isa = PBXFileSystemSynchronizedRootGroup; path = App; sourceTree = "<group>"; };
+  D10000000000000000000009 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DiaaRemote.app; sourceTree = BUILT_PRODUCTS_DIR; };
+  D1000000000000000000000A = {isa = XCConfigurationList; buildConfigurations = (D1000000000000000000000E,D1000000000000000000000F); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+  D1000000000000000000000B = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+  D1000000000000000000000C = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+  D1000000000000000000000D = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+  D1000000000000000000000E = {isa = XCBuildConfiguration; buildSettings = {
+    ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+    CLANG_ENABLE_MODULES = YES;
+    CURRENT_PROJECT_VERSION = 1;
+    GENERATE_INFOPLIST_FILE = NO;
+    INFOPLIST_FILE = Info.plist;
+    IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+    LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+    MARKETING_VERSION = 1.0;
+    PRODUCT_BUNDLE_IDENTIFIER = com.diaa.tool.remote.ipad;
+    PRODUCT_NAME = "$(TARGET_NAME)";
+    SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+    SUPPORTS_MACCATALYST = NO;
+    SWIFT_VERSION = 5.0;
+    TARGETED_DEVICE_FAMILY = "1,2";
+   }; name = Debug; };
+  D1000000000000000000000F = {isa = XCBuildConfiguration; buildSettings = {
+    ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+    CLANG_ENABLE_MODULES = YES;
+    CURRENT_PROJECT_VERSION = 1;
+    GENERATE_INFOPLIST_FILE = NO;
+    INFOPLIST_FILE = Info.plist;
+    IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+    LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+    MARKETING_VERSION = 1.0;
+    PRODUCT_BUNDLE_IDENTIFIER = com.diaa.tool.remote.ipad;
+    PRODUCT_NAME = "$(TARGET_NAME)";
+    SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+    SUPPORTS_MACCATALYST = NO;
+    SWIFT_VERSION = 5.0;
+    TARGETED_DEVICE_FAMILY = "1,2";
+   }; name = Release; };
+ };
+ rootObject = D10000000000000000000001;
+}
