@@ -10,22 +10,29 @@ final class Player {
   var sets = [Int: Data]()
   var format: CMVideoFormatDescription?
   var recover: (() -> Void)?
-  var requested = Date.distantPast
+  private var requested = -TimeInterval.infinity
+  private var flushedForRecovery = false
   func clear() {
     layer.flushAndRemoveImage()
     sets.removeAll()
     format = nil
     waiting = true
+    requested = -.infinity
+    flushedForRecovery = false
   }
   func configure(_ h: Bool) {
     clear()
     hevc = h
   }
   func lost() {
-    layer.flush()
+    if !flushedForRecovery {
+      layer.flush()
+      flushedForRecovery = true
+    }
     waiting = true
-    if Date().timeIntervalSince(requested) > 0.7 {
-      requested = Date()
+    let now = ProcessInfo.processInfo.systemUptime
+    if now - requested > 0.7 {
+      requested = now
       recover?()
     }
   }
@@ -127,19 +134,27 @@ final class Player {
       if size.width > 0 && size.height > 0 { aspect = size.width / size.height }
     }
     waiting = false
+    flushedForRecovery = false
     layer.enqueue(buffer)
   }
 }
-final class Display: UIView, UIKeyInput {
+final class Display: UIView, UIKeyInput, UIGestureRecognizerDelegate {
   weak var session: Session?
   var fingers = [UITouch: Int](), last = [Int: TimeInterval]()
   var interactive = false
   var zoom = CameraZoom()
   var zoomReset = 0
   private var pinchCenter: CGPoint?
+  private weak var cameraPinch: UIPinchGestureRecognizer?
+  private weak var cameraPan: UIPanGestureRecognizer?
   private var layoutSize = CGSize.zero
   var owner = 0
-  private var canControl: Bool { interactive && session?.picture == true && session?.generation == owner }
+  var streamOwner = 0
+  private var canControl: Bool {
+    guard let session else { return false }
+    return interactive && session.picture && !session.cameraVideo && session.generation == owner
+      && session.streamEpoch == streamOwner
+  }
   override var canBecomeFirstResponder: Bool { canControl }
   var hasText: Bool { true }
   func insertText(_ text: String) {
@@ -187,7 +202,9 @@ final class Display: UIView, UIKeyInput {
     CATransaction.commit()
   }
   @objc func pinch(_ gesture: UIPinchGestureRecognizer) {
-    guard gesture.numberOfTouches == 2, let player = session?.player else {
+    guard gesture.state == .began || gesture.state == .changed,
+      gesture.numberOfTouches == 2, let player = session?.player
+    else {
       pinchCenter = nil
       return
     }
@@ -200,10 +217,32 @@ final class Display: UIView, UIKeyInput {
     pinchCenter = center
     gesture.scale = 1
   }
+  func addCameraGestures() {
+    let pinch = UIPinchGestureRecognizer(target: self, action: #selector(Display.pinch(_:)))
+    let pan = UIPanGestureRecognizer(target: self, action: #selector(Display.panZoom(_:)))
+    pan.maximumNumberOfTouches = 1
+    pinch.delegate = self
+    pan.delegate = self
+    addGestureRecognizer(pinch)
+    addGestureRecognizer(pan)
+    cameraPinch = pinch
+    cameraPan = pan
+  }
+  func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+    gestureRecognizer !== cameraPan || zoom.scale > 1
+  }
+  func gestureRecognizer(
+    _ gestureRecognizer: UIGestureRecognizer,
+    shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+  ) -> Bool {
+    (gestureRecognizer === cameraPan && otherGestureRecognizer === cameraPinch)
+      || (gestureRecognizer === cameraPinch && otherGestureRecognizer === cameraPan)
+  }
   @objc func panZoom(_ gesture: UIPanGestureRecognizer) {
-    guard gesture.state == .changed, zoom.scale > 1, let player = session?.player else { return }
+    guard gesture.state == .changed else { return }
     let delta = gesture.translation(in: self)
     gesture.setTranslation(.zero, in: self)
+    guard pinchCenter == nil, zoom.scale > 1, let player = session?.player else { return }
     zoom.change(by: 1, from: .zero, to: delta, in: TouchMap.image(in: bounds, aspect: player.aspect))
     layoutVideo()
   }
@@ -291,17 +330,15 @@ struct CanvasView: UIViewRepresentable {
     let view = Display()
     view.session = session
     view.owner = session.generation
+    view.streamOwner = session.streamEpoch
     view.interactive = mode == .control
     view.backgroundColor = .black
     view.clipsToBounds = true
     view.isMultipleTouchEnabled = true
     if mode == .camera {
-      let pinch = UIPinchGestureRecognizer(target: view, action: #selector(Display.pinch(_:)))
-      view.addGestureRecognizer(pinch)
-      let pan = UIPanGestureRecognizer(target: view, action: #selector(Display.panZoom(_:)))
-      pan.maximumNumberOfTouches = 1
-      view.addGestureRecognizer(pan)
+      view.addCameraGestures()
     } else if mode == .control {
+      if session.picture { session.cancelScreenTouches = { [weak view] in view?.releaseAll() } }
       let scroll = UIPanGestureRecognizer(target: view, action: #selector(Display.wheel(_:)))
       scroll.allowedScrollTypesMask = .all
       scroll.allowedTouchTypes = []
@@ -322,7 +359,9 @@ struct CanvasView: UIViewRepresentable {
       view.zoomReset = zoomReset
       view.zoom = CameraZoom()
     }
-    if session.stream > 0, view.owner == session.generation, session.picture == (mode != .preview) {
+    if session.stream > 0, view.owner == session.generation, view.streamOwner == session.streamEpoch,
+      session.picture == (mode != .preview)
+    {
       if session.player.layer.superlayer !== view.layer { view.layer.addSublayer(session.player.layer) }
       view.layoutVideo()
     }
@@ -349,7 +388,8 @@ struct ScreenPreview: View {
             ZStack(alignment: .bottomTrailing) {
               Color.black
               if s.stream > 0 && !s.picture {
-                CanvasView(session: s, mode: .preview).allowsHitTesting(false).accessibilityHidden(true)
+                CanvasView(session: s, mode: .preview).id(s.streamEpoch)
+                  .allowsHitTesting(false).accessibilityHidden(true)
               }
               if s.stream > 0 && !s.videoReady {
                 ProgressView("Waiting for video…").tint(.white).foregroundStyle(.white)
@@ -419,6 +459,7 @@ struct FullScreenVideo: View {
       }
       ZStack {
         CanvasView(session: s, mode: camera ? .camera : .control, keyboard: keyboard, zoomReset: zoomReset)
+          .id(s.streamEpoch)
         if !s.videoReady { ProgressView("Waiting for video…").allowsHitTesting(false) }
         if hidden {
           Button("Show controls", systemImage: "arrow.down.right.and.arrow.up.left") {

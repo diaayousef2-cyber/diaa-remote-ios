@@ -77,7 +77,7 @@ struct Dashboard: View {
     .onChange(of: s.page) { _, _ in s.pageChanged() }
     .onChange(of: strip) { _, _ in s.watches() }
     .onChange(of: alerts) { _, _ in s.watches() }
-    .onChange(of: s.picture) { _, _ in s.watches() }
+    .onChange(of: s.picture) { _, _ in s.videoPresentationChanged() }
     .onAppear {
       s.companion.writeClipboard = { text in
         UIPasteboard.general.setItems([["public.utf8-plain-text": text]], options: [.localOnly: true])

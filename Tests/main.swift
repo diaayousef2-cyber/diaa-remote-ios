@@ -234,8 +234,15 @@ packet(["type": "stream.opened", "re": audit.serial, "stream": 23])
 precondition(!audit.picture && audit.stream == 23 && !audit.cameraVideo)
 audit.openScreenControl()
 precondition(audit.picture && audit.stream == 23)
+var touchCancellations = 0
+audit.cancelScreenTouches = {
+  precondition(audit.picture && audit.stream == 23)
+  touchCancellations += 1
+}
 audit.closeFullScreen()
 precondition(!audit.picture && audit.stream == 23 && audit.link?.sent.last?.int("stream") != 23)
+audit.videoPresentationChanged()
+precondition(touchCancellations == 1)
 packet(["type": "stream.opened", "stream": 23, "re": tardy])
 precondition(audit.stream == 23)
 audit.page = .cameras
@@ -244,8 +251,13 @@ precondition(audit.stream == 0 && audit.link?.sent.contains { $0.str("type") == 
 audit.play("avm:2")
 packet(["type": "stream.opened", "re": audit.serial, "stream": 24])
 precondition(audit.picture && audit.cameraVideo)
-packet(["type": "stream.ended", "stream": 24, "reason": "Ended"])
-precondition(!audit.picture)
+audit.picture = false
+audit.videoPresentationChanged()
+precondition(audit.stream == 0 && audit.link?.sent.last?.int("stream") == 24)
+audit.play("avm:2")
+packet(["type": "stream.opened", "re": audit.serial, "stream": 25])
+packet(["type": "stream.ended", "stream": 25, "reason": "Ended"])
+precondition(!audit.picture && audit.stream == 0)
 var interrupted = 0
 audit.send("charging.set", ["paused": true]) { row in
   precondition(row.str("type") == "error")

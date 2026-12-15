@@ -88,6 +88,7 @@ struct Workspace: View {
       }
   }
   func fetch(_ more: Bool = false) {
+    guard !more || loadingTrip == nil else { return }
     revision += 1
     let version = revision
     let command = request
@@ -184,7 +185,7 @@ struct Workspace: View {
         {
           Text("No entries").foregroundStyle(.secondary)
         }
-        if !cursor.isEmpty { Button("Load more") { fetch(true) }.disabled(loading) }
+        if !cursor.isEmpty { Button("Load more") { fetch(true) }.disabled(loading || loadingTrip != nil) }
       }
     }.task { fetch() }
       .onChange(of: tab) { _, _ in
@@ -332,12 +333,12 @@ struct Workspace: View {
     } label: {
       HStack {
         VStack(alignment: .leading, spacing: 6) {
-        Text(timestamp(r.int("start"))).font(.caption).foregroundStyle(.secondary)
-        Text([r.str("from"), r.str("to")].filter { !$0.isEmpty }.joined(separator: " → ")).font(
-          .headline)
-        Text(
-          "\(r.label("km")) km   ·   \(r.label("kwh")) kWh   ·   \(r.label("cost")) \(r.str("currency"))"
-        ).monospacedDigit()
+          Text(timestamp(r.int("start"))).font(.caption).foregroundStyle(.secondary)
+          Text([r.str("from"), r.str("to")].filter { !$0.isEmpty }.joined(separator: " → "))
+            .font(.headline)
+          Text(
+            "\(r.label("km")) km   ·   \(r.label("kwh")) kWh   ·   \(r.label("cost")) \(r.str("currency"))"
+          ).monospacedDigit()
         }
         Spacer()
         if loadingTrip == id { ProgressView() }

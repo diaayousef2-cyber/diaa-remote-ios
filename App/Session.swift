@@ -121,6 +121,7 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
 
   var streamEpoch = 0
   private var streamSource: Page?
+  var cancelScreenTouches: (() -> Void)?
   @Published var formatLabel = ""
   init(pairingStore: PairingStore = PairingStore()) {
     self.pairingStore = pairingStore
@@ -301,6 +302,7 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
     retry?.cancel()
     retry = nil
     retryCar = nil
+    endScreenInput()
     generation += 1
     companion.disconnect()
     verifiedPair = nil
@@ -805,10 +807,10 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
       guard access.permits(name + ".watch"), watched.contains(name) != on else { continue }
       if on { watched.insert(name) } else { watched.remove(name) }
       if !on && name == "charge" { charge = [:] }
+      send(name + ".watch", ["on": on]) { _ in }
       if on && name != "charge" {
         send(name + ".get") { _ in }
       }
-      send(name + ".watch", ["on": on]) { _ in }
     }
   }
   func updateCharge(_ row: Row) {
@@ -869,9 +871,26 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
     picture = true
   }
   func closeFullScreen() {
-    if cameraVideo { stopVideo() } else { picture = false }
+    if streamSource == .cameras {
+      stopVideo()
+    } else {
+      endScreenInput()
+      picture = false
+    }
+  }
+  func videoPresentationChanged() {
+    if !picture {
+      if streamSource == .cameras { stopVideo() } else { endScreenInput() }
+    }
+    watches()
+  }
+  private func endScreenInput() {
+    let cancel = cancelScreenTouches
+    cancelScreenTouches = nil
+    cancel?()
   }
   func stopVideo() {
+    endScreenInput()
     streamEpoch += 1
     openingVideo = false
     if stream > 0 { send("stream.stop", ["stream": stream]) }
