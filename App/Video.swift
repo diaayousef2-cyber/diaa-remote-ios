@@ -228,8 +228,9 @@ final class Display: UIView, UIKeyInput, UIGestureRecognizerDelegate {
     cameraPinch = pinch
     cameraPan = pan
   }
-  func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-    gestureRecognizer !== cameraPan || zoom.scale > 1
+  override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+    if gestureRecognizer === cameraPan && zoom.scale == 1 { return false }
+    return super.gestureRecognizerShouldBegin(gestureRecognizer)
   }
   func gestureRecognizer(
     _ gestureRecognizer: UIGestureRecognizer,
