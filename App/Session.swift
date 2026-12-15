@@ -85,6 +85,7 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
     pairing && !ble && cars.contains { $0.id == hello.str("id") && $0.pin.isEmpty }
   }
   var pendingRadio: Car?
+  private var closingRadios = Set<UUID>()
   var watched = Set<String>()
   var generation = 0, serial = 10, attempt = 0
   private var lastTraffic: TimeInterval = 0
@@ -194,6 +195,7 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
     } else {
       scanTimer?.invalidate()
       scanTimer = nil
+      closingRadios.removeAll()
       radioState =
         central.state == .unauthorized ? "Allow Bluetooth in Settings" : "Waiting for Bluetooth"
       radios.removeAll()
@@ -228,16 +230,30 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
     }
   }
   func centralManager(_ c: CBCentralManager, didConnect p: CBPeripheral) {
-    guard let link, link.peer === p else { return }
+    guard c === central, !closingRadios.contains(p.identifier), let link, link.peer === p else { return }
     p.delegate = link
     p.discoverServices([Link.service])
   }
   func centralManager(_ c: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) {
-    if link?.peer === p { fail(error?.localizedDescription ?? "Bluetooth connection failed") }
+    radioEnded(c, p, reason: error?.localizedDescription ?? "Bluetooth connection failed")
   }
   func centralManager(_ c: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?)
   {
-    if link?.peer === p { fail(error?.localizedDescription ?? "Bluetooth disconnected") }
+    radioEnded(c, p, reason: error?.localizedDescription ?? "Bluetooth disconnected")
+  }
+  private func radioEnded(_ c: CBCentralManager, _ p: CBPeripheral, reason: String) {
+    guard c === central else { return }
+    let previous = closingRadios.remove(p.identifier) != nil
+    guard link?.peer === p else { return }
+    if previous {
+      guard c.state == .poweredOn else { return }
+      connection = "Connecting via Bluetooth…"
+      loginDeadline = ProcessInfo.processInfo.systemUptime + 45
+      scheduleDeadline()
+      c.connect(p)
+    } else {
+      fail(reason)
+    }
   }
   func connect(
     host: String = "", endpoint: NWEndpoint? = nil, peer: CBPeripheral? = nil, car: Car? = nil,
@@ -269,7 +285,12 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
         fail("Turn on Bluetooth, then scan again.", retry: false)
         return
       }
-      central.connect(peer)
+      if peer.state == .disconnecting { closingRadios.insert(peer.identifier) }
+      if closingRadios.contains(peer.identifier) {
+        connection = "Waiting for the previous Bluetooth connection to close…"
+      } else {
+        central.connect(peer)
+      }
     } else {
       guard !host.isEmpty || endpoint != nil else {
         fail("Enter the car address", retry: false)
@@ -311,6 +332,9 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
     watched = []
     panelChanges = [:]
     extraIcons = [:]
+    if central?.state == .poweredOn, let peer = link?.peer, peer.state != .disconnected {
+      closingRadios.insert(peer.identifier)
+    }
     link?.close(central)
     link = nil
     loginDeadline = nil
@@ -428,6 +452,7 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
     }
     guard link != nil else { return }
     if let loginDeadline, now >= loginDeadline {
+      if let peer = link?.peer, peer.state == .disconnected { closingRadios.remove(peer.identifier) }
       fail(hello.isEmpty ? "The receiver did not send a greeting." : "Pairing or sign-in timed out.")
       return
     }

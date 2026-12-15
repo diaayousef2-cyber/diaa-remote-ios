@@ -21,6 +21,8 @@ final class NWConnection {
 }
 class CBPeripheral {
   enum Write { case withResponse, withoutResponse }
+  enum State { case disconnected, connecting, connected, disconnecting }
+  var state = State.disconnected
   var services: [CBService]?
   var mtu = 20
   var writes = [Data]()
@@ -38,10 +40,11 @@ class CBCentralManager {
   enum State { case poweredOn, poweredOff, unauthorized }
   var state = State.poweredOn
   var scanning = false
+  var connectionAttempts = 0
   init(delegate: CBCentralManagerDelegate? = nil, queue: DispatchQueue? = nil) {}
   func scanForPeripherals(withServices: [CBUUID]) { scanning = true }
   func stopScan() { scanning = false }
-  func connect(_ p: CBPeripheral) {}
+  func connect(_ p: CBPeripheral) { connectionAttempts += 1 }
   func cancelPeripheralConnection(_ p: CBPeripheral) {}
   func retrievePeripherals(withIdentifiers: [UUID]) -> [CBPeripheral] { [] }
 }

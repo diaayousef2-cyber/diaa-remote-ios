@@ -333,6 +333,18 @@ precondition(audit.link?.peer === peer)
 packet(thirdHello)
 packet(logged)
 precondition(audit.ready && !audit.access.video)
+peer.state = .connected
+let attemptsBeforeReconnect = central.connectionAttempts
+audit.connect(peer: peer)
+let replacementLink = audit.link
+precondition(central.connectionAttempts == attemptsBeforeReconnect)
+audit.centralManager(central, didConnect: peer)
+precondition(peer.delegate == nil)
+peer.state = .disconnected
+audit.centralManager(central, didDisconnectPeripheral: peer, error: nil)
+precondition(audit.link === replacementLink && central.connectionAttempts == attemptsBeforeReconnect + 1)
+audit.centralManager(central, didConnect: peer)
+precondition(peer.delegate === replacementLink)
 audit.disconnect()
 let existing = audit.cars[0]
 audit.notice = ""
