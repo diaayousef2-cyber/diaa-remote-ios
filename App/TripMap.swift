@@ -10,6 +10,7 @@ private extension TripRoute.Point {
 struct TripMap: View {
   let route: TripRoute
   @State private var position: MapCameraPosition
+  @State private var expanded = false
 
   init(route: TripRoute) {
     self.route = route
@@ -23,7 +24,7 @@ struct TripMap: View {
     ))
   }
 
-  var body: some View {
+  private var map: some View {
     Map(position: $position, interactionModes: [.pan, .zoom]) {
       ForEach(route.segments.indices, id: \.self) { i in
         let points = route.segments[i]
@@ -43,18 +44,38 @@ struct TripMap: View {
       }
     }
     .mapStyle(.standard(pointsOfInterest: .excludingAll))
+  }
+
+  var body: some View {
+    Group {
+      if expanded { Color.clear }
+      else { map }
+    }
     .frame(height: 300)
     .overlay(alignment: .topTrailing) {
-      Button {
-        withAnimation { position = Self.overview(route) }
-      } label: {
+      Button { expanded = true } label: {
         Image(systemName: "arrow.up.left.and.arrow.down.right").frame(width: 44, height: 44)
           .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
       }
       .buttonStyle(.plain)
-      .accessibilityLabel("Fit entire route")
+      .accessibilityLabel("Open full-screen trip map")
       .padding(10)
     }
     .listRowInsets(EdgeInsets())
+    .fullScreenCover(isPresented: $expanded) {
+      NavigationStack {
+        map.navigationTitle("Trip route").navigationBarTitleDisplayMode(.inline)
+          .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+              Button("Fit route", systemImage: "scope") {
+                withAnimation { position = Self.overview(route) }
+              }
+            }
+            ToolbarItem(placement: .confirmationAction) {
+              Button("Done") { expanded = false }
+            }
+          }
+      }
+    }
   }
 }

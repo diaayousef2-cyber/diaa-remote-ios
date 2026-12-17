@@ -64,6 +64,7 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
   @Published var pairing = false
   @Published var history = [String]()
   @Published var busy = Set<Int>()
+  @Published private(set) var loadingPanels = Set<String>()
   @Published var cameraList = [Row]()
   @Published var stream = 0
   @Published var stats = ""
@@ -72,9 +73,21 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
   let player = Player()
   let companion = CompanionClient()
   var link: Link?, central: CBCentralManager?, browser: NWBrowser?
+  private var networkMonitor: NWPathMonitor?
+  private var handoff: Link?
+  private var handoffHello = Row(), handoffWelcome = Row()
+  private var handoffDeadline: TimeInterval?
+  private var handoffPinnedCar: Car?
+  private var handoffCandidates = [(NWEndpoint, String)]()
+  private var networkHintPending = false
+  private var refreshNetworkHint = false
+  private var triedWiFi = Set<String>()
+  private var promotedWiFi = false
   var active: Car?, expected: Car?, target: NWEndpoint?, candidate: Car?
   var ready: Bool { !welcome.isEmpty }
   var ble: Bool { link?.peer != nil }
+  var budgetedBLE: Bool { ble && welcome.flag("bleBudget") }
+  private var batteryPanelVisible = false
   var pin: String { link?.pin ?? "" }
   var panelChanges = [String: [Int: Row]]()
   var extraIcons = [String: Row]()
@@ -86,6 +99,7 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
   }
   var pendingRadio: Car?
   private var closingRadios = Set<UUID>()
+  private var radioReconnectDeadline: TimeInterval?
   var watched = Set<String>()
   var generation = 0, serial = 10, attempt = 0
   private var lastTraffic: TimeInterval = 0
@@ -159,8 +173,147 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
         if case .service(let name, _, _, _) = result.endpoint { found[name] = result.endpoint }
       }
       self.nearby = found
+      self.offerDiscoveredWiFi()
     }
     b.start(queue: .main)
+    let paths = NWPathMonitor()
+    networkMonitor = paths
+    paths.pathUpdateHandler = { [weak self, weak paths] _ in
+      guard let self, self.networkMonitor === paths else { return }
+      self.triedWiFi.removeAll()
+      self.offerDiscoveredWiFi()
+      self.requestWiFiHints()
+    }
+    paths.start(queue: .main)
+  }
+
+  private func offerDiscoveredWiFi() {
+    guard ble, ready, let car = active, !car.pin.isEmpty, let endpoint = nearby[car.name] else { return }
+    enqueueWiFi(endpoint, host: "", car: car)
+  }
+
+  private func requestWiFiHints() {
+    guard ble, ready, welcome.flag("wifiHandoff"), !networkHintPending, let saved = active else { return }
+    if !busy.isEmpty { refreshNetworkHint = true; return }
+    refreshNetworkHint = false
+    networkHintPending = true
+    let owner = generation
+    send("wifi.endpoints") { [weak self] row in
+      guard let self, self.generation == owner else { return }
+      self.networkHintPending = false
+      guard self.ble, row.str("type") == "wifi.endpoints.result" else { return }
+      var car = saved
+      let pin = row.str("fingerprint").replacingOccurrences(of: ":", with: "").lowercased()
+      guard pin.count == 64, pin.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
+        car.pin.isEmpty || car.pin == pin
+      else { return }
+      car.pin = pin
+      if let endpoint = self.nearby[car.name] { self.enqueueWiFi(endpoint, host: "", car: car) }
+      for host in (row["addresses"] as? [String] ?? []).prefix(6) {
+        guard let address = IPv4Address(host) else { continue }
+        self.enqueueWiFi(.hostPort(host: .ipv4(address), port: 47800), host: host, car: car)
+      }
+    }
+  }
+
+  private func enqueueWiFi(_ endpoint: NWEndpoint, host: String, car: Car) {
+    guard handoffCandidates.count < 7, triedWiFi.insert(String(describing: endpoint)).inserted else { return }
+    handoffCandidates.append((endpoint, host))
+    handoffPinnedCar = car
+    startWiFiAttempt()
+  }
+
+  private func startWiFiAttempt() {
+    guard ble, handoff == nil, !handoffCandidates.isEmpty, let car = handoffPinnedCar else { return }
+    let (endpoint, host) = handoffCandidates.removeFirst()
+    let probe = Link()
+    handoff = probe
+    probe.host = host
+    handoffDeadline = ProcessInfo.processInfo.systemUptime + 4
+    probe.failure = { [weak self, weak probe] _ in
+      guard let self, self.handoff === probe else { return }
+      self.finishHandoffAttempt()
+    }
+    probe.packet = { [weak self, weak probe] packet in
+      guard let self, let probe, self.handoff === probe, case .message(let row) = packet else { return }
+      switch row.str("type") {
+      case "hello":
+        guard probe.pin == car.pin, row.str("id") == car.id, row.int("protocol") == 1,
+          !row.str("nonce").isEmpty, self.handoffHello.isEmpty
+        else { self.finishHandoffAttempt(); return }
+        self.handoffHello = row
+        guard probe.send(self.authentication(for: car, challenge: row, radio: false)) else {
+          self.finishHandoffAttempt()
+          return
+        }
+      case "welcome":
+        guard !self.handoffHello.isEmpty, row.int("re") == 1 else { self.finishHandoffAttempt(); return }
+        self.handoffWelcome = row
+        self.handoffDeadline = ProcessInfo.processInfo.systemUptime + 80
+        self.scheduleDeadline()
+        self.promoteWiFiIfReady()
+      case "ping": probe.send(["type": "pong", "time": row.int("time")])
+      case "bye", "denied", "error": self.finishHandoffAttempt()
+      default: break
+      }
+    }
+    probe.open(endpoint, expected: car.pin)
+    scheduleDeadline()
+  }
+
+  private func finishHandoffAttempt() {
+    handoff?.close(nil)
+    handoff = nil
+    handoffHello = [:]
+    handoffWelcome = [:]
+    handoffDeadline = nil
+    startWiFiAttempt()
+    scheduleDeadline()
+  }
+
+  private func discardHandoff() {
+    handoff?.close(nil)
+    handoff = nil
+    handoffHello = [:]
+    handoffWelcome = [:]
+    handoffDeadline = nil
+    handoffPinnedCar = nil
+    handoffCandidates.removeAll()
+    triedWiFi.removeAll()
+  }
+
+  private func promoteWiFiIfReady() {
+    guard ble, let old = link, let next = handoff, !handoffWelcome.isEmpty,
+      waiting.isEmpty, busy.isEmpty, old.radioIdle, var car = handoffPinnedCar
+    else { return }
+    let newHello = handoffHello, newWelcome = handoffWelcome
+    handoff = nil
+    discardHandoff()
+    if !next.host.isEmpty { car.host = next.host }
+    _ = remember(car)
+    companion.disconnect()
+    generation += 1
+    link = next
+    active = car
+    expected = car
+    target = nil
+    promotedWiFi = true
+    loginDeadline = nil
+    radioReconnectDeadline = nil
+    hello = newHello
+    welcome = newWelcome
+    access = Access(newWelcome)
+    watched.removeAll()
+    next.failure = { [weak self] reason in self?.fail(reason) }
+    next.receiving = { [weak self] in self?.receivedTraffic() }
+    next.packet = { [weak self] in self?.handle($0) }
+    old.close(central)
+    receivedTraffic()
+    connection = car.name + " · Wi-Fi"
+    log("Switched to Wi-Fi")
+    companion.connect(self)
+    watches()
+    scheduleDeadline()
   }
   func scan() {
     if !wantsRadio { radios.removeAll() }
@@ -196,6 +349,7 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
       scanTimer?.invalidate()
       scanTimer = nil
       closingRadios.removeAll()
+      radioReconnectDeadline = nil
       radioState =
         central.state == .unauthorized ? "Allow Bluetooth in Settings" : "Waiting for Bluetooth"
       radios.removeAll()
@@ -230,7 +384,11 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
     }
   }
   func centralManager(_ c: CBCentralManager, didConnect p: CBPeripheral) {
-    guard c === central, !closingRadios.contains(p.identifier), let link, link.peer === p else { return }
+    guard c === central, let link, link.peer === p else { return }
+    if closingRadios.contains(p.identifier) && p.state != .connected { return }
+    closingRadios.remove(p.identifier)
+    radioReconnectDeadline = nil
+    scheduleDeadline()
     p.delegate = link
     p.discoverServices([Link.service])
   }
@@ -248,10 +406,12 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
     if previous {
       guard c.state == .poweredOn else { return }
       connection = "Connecting via Bluetooth…"
+      radioReconnectDeadline = nil
       loginDeadline = ProcessInfo.processInfo.systemUptime + 45
       scheduleDeadline()
-      c.connect(p)
+      if p.state != .connecting { c.connect(p) }
     } else {
+      guard p.state != .connecting && p.state != .connected else { return }
       fail(reason)
     }
   }
@@ -280,6 +440,7 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
     l.failure = { [weak self] e in self?.fail(e, retry: !e.hasPrefix("Certificate changed")) }
     l.packet = { [weak self] in self?.handle($0) }
     l.receiving = { [weak self] in self?.receivedTraffic() }
+    l.radioDrained = { [weak self] in self?.promoteWiFiIfReady() }
     if let peer {
       guard let central, central.state == .poweredOn else {
         fail("Turn on Bluetooth, then scan again.", retry: false)
@@ -287,10 +448,11 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
       }
       if peer.state == .disconnecting { closingRadios.insert(peer.identifier) }
       if closingRadios.contains(peer.identifier) {
-        connection = "Waiting for the previous Bluetooth connection to close…"
-      } else {
-        central.connect(peer)
+        radioReconnectDeadline = lastTraffic + 2
+        scheduleDeadline()
       }
+      connection = "Connecting via Bluetooth…"
+      central.connect(peer)
     } else {
       guard !host.isEmpty || endpoint != nil else {
         fail("Enter the car address", retry: false)
@@ -323,6 +485,11 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
     retry?.cancel()
     retry = nil
     retryCar = nil
+    discardHandoff()
+    networkHintPending = false
+    refreshNetworkHint = false
+    promotedWiFi = false
+    radioReconnectDeadline = nil
     endScreenInput()
     generation += 1
     companion.disconnect()
@@ -345,6 +512,7 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
     let interrupted = waiting
     waiting.removeAll()
     busy = []
+    loadingPanels = []
     welcome = [:]
     hello = [:]
     charge = [:]
@@ -372,6 +540,7 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
   }
   func fail(_ reason: String, retry allowed: Bool = true) {
     let car = active ?? expected
+    let fallback = promotedWiFi
     let peer = link?.peer
     let endpoint = target
     let host = link?.host ?? ""
@@ -383,6 +552,7 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
       page = .cars
       return
     }
+    if fallback && !car.radio.isEmpty { saved(car, automatic: true); return }
     attempt = min(attempt + 1, 5)
     connection = "Reconnecting · \(reason)"
     let id = generation
@@ -403,6 +573,11 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
   }
   func monitorForeground(_ foreground: Bool) {
     monitorInForeground = foreground
+    if !foreground {
+      networkMonitor?.cancel()
+      networkMonitor = nil
+      discardHandoff()
+    }
     scheduleDeadline()
   }
   private func scheduleDeadline() {
@@ -411,6 +586,8 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
       return
     }
     var next = restartDeadline ?? .infinity
+    if let handoffDeadline { next = min(next, handoffDeadline) }
+    if let radioReconnectDeadline { next = min(next, radioReconnectDeadline) }
     if link != nil {
       if ready { next = min(next, lastTraffic + 50) }
       if let loginDeadline { next = min(next, loginDeadline) }
@@ -443,6 +620,16 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
     cancelDeadline()
     defer { scheduleDeadline() }
     let now = ProcessInfo.processInfo.systemUptime
+    if let deadline = handoffDeadline, now >= deadline {
+      finishHandoffAttempt()
+    }
+    if let deadline = radioReconnectDeadline, now >= deadline {
+      radioReconnectDeadline = nil
+      if let central, let peer = link?.peer, central.state == .poweredOn {
+        if peer.state == .connected { centralManager(central, didConnect: peer) }
+        else if peer.state != .connecting { central.connect(peer) }
+      }
+    }
     if let end = restartDeadline, end <= now {
       restartDeadline = nil
       if recovery != nil {
@@ -464,6 +651,7 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
     for (id, entry) in waiting where entry.deadline <= now {
       guard generation == owner else { break }
       guard waiting.removeValue(forKey: id) != nil else { continue }
+      if budgetedBLE && entry.type.hasPrefix("control.") { link?.controlActive(false) }
       let reason =
         entry.changesCar
         ? "No confirmation. Check the car before repeating a change."
@@ -497,6 +685,7 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
     scheduleDeadline()
     link?.send([
       "type": "pair", "id": 1, "platform": "ios", "name": UIDevice.current.name, "code": code,
+      "bleBudget": ble, "controlDeltas": true,
     ])
   }
   func remember(_ car: Car) -> Bool {
@@ -550,17 +739,31 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
     }
   }
   func send(_ type: String, _ body: Row = [:], reply: ((Row) -> Void)? = nil) {
-    guard ready, access.permits(type) else {
+    guard ready, access.permits(type), let link else {
       reply?(["type": "error", "message": "Feature unavailable on this link"])
       return
     }
     var row = body
     row["type"] = type
+    if ble && (type == "clipboard.send" || type == "clipboard.file.send"),
+      (try? Wire.encode(row).count).map({ $0 > 2048 }) ?? true
+    {
+      reply?(["type": "error", "message": "Use Wi-Fi for longer clipboard text."])
+      return
+    }
+    var requestID: Int?
     if let reply {
       guard let id = reserve(type, reply) else { return }
+      requestID = id
       row["id"] = id
     }
-    link?.send(row)
+    if budgetedBLE && type.hasPrefix("control.") { link.controlActive(true) }
+    if !link.send(row) {
+      if budgetedBLE && type.hasPrefix("control.") { link.controlActive(false) }
+      let error: Row = ["type": "error", "message": "Could not queue the request. Try again shortly."]
+      if let requestID { waiting.removeValue(forKey: requestID)?.reply(error) }
+      scheduleDeadline()
+    }
   }
   private func reserve(_ type: String, _ reply: @escaping (Row) -> Void) -> Int? {
     guard waiting.count < 96 else {
@@ -586,6 +789,10 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
     }
   }
   func handle(_ packet: Packet) {
+    defer {
+      if refreshNetworkHint && busy.isEmpty { requestWiFiHints() }
+      promoteWiFiIfReady()
+    }
     receivedTraffic()
     guard let link else { return }
     switch packet {
@@ -600,6 +807,11 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
       scheduleDeadline()
     case .message(let r):
       let type = r.str("type")
+      if type == "wifi.available" {
+        triedWiFi.removeAll()
+        requestWiFiHints()
+        return
+      }
       if type == "ping" {
         link.send(["type": "pong", "time": r.int("time")])
         return
@@ -667,13 +879,7 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
             }
             expected = car
             candidate = car
-            let nonce = UUID().uuidString
-            let proof = HMAC<SHA256>.authenticationCode(
-              for: Data("diaatool-auth\n\(r.str("nonce"))\n\(nonce)".utf8),
-              using: SymmetricKey(data: Data(car.token.utf8)))
-            link.send([
-              "type": "auth", "id": 1, "device": car.device, "nonce": nonce, "proof": hex(proof),
-            ])
+            link.send(authentication(for: car, challenge: r, radio: ble))
           } else {
             pairing = true
             connection = "Verify and pair"
@@ -712,6 +918,7 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
           attempt = 0
           welcome = r
           access = Access(r, ble: ble)
+          link.budgetedBLE = budgetedBLE
           loginDeadline = nil
           companion.connect(self)
           connection = car.name + " · " + (ble ? "Bluetooth LE" : "Wi-Fi")
@@ -736,12 +943,15 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
             page = Page.controls.available(access) ? .controls : .cars
           }
           watches()
+          offerDiscoveredWiFi()
+          requestWiFiHints()
           scheduleDeadline()
         default: break
         }
         return
       }
       let pending = waiting.removeValue(forKey: r.int("re"))
+      if budgetedBLE && pending?.type.hasPrefix("control.") == true { link.controlActive(false) }
       if type == "stream.opened", pending == nil {
         let late = r.int("stream")
         if late > 0 && late != stream { send("stream.stop", ["stream": late]) }
@@ -753,18 +963,16 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
       switch type {
       case "clipboard.incoming", "clipboard.file.incoming", "files.offers", "files.install", "capture.finished":
         companion.event(r)
-      case "controls":
-        panelChanges["controls"] = nil
-        extraIcons["controls"] = nil
-        controls = r
-      case "statuscenter":
-        panelChanges["statuscenter"] = nil
-        extraIcons["statuscenter"] = nil
-        status = r
-      case "control":
+      case "controls", "statuscenter":
+        if !ble || watched.contains(type) && (!budgetedBLE || pending?.type == type + ".get") {
+          updatePanel(type, r)
+        }
+      case "control", "control.delta":
         let item = r.obj("control")
         let name = item.str("center") == "status" ? "statuscenter" : "controls"
-        panelChanges[name, default: [:]][item.int("id")] = item
+        guard !ble || watched.contains(name) else { return }
+        let id = item.int("id")
+        panelChanges[name, default: [:]][id] = mergeControl(panelChanges[name]?[id] ?? [:], item)
         if !r.obj("icons").isEmpty {
           extraIcons[name, default: [:]].merge(r.obj("icons")) { _, v in v }
         }
@@ -778,13 +986,17 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
       case "controls.changed", "statuscenter.changed":
         let panelName = String(type.prefix(while: { $0 != "." }))
         if watched.contains(panelName) {
-          send(panelName + ".get") { _ in }
+          if budgetedBLE {
+            cancelPanelRead(panelName)
+            updatePanel(panelName, [:])
+          }
+          requestPanel(panelName)
         } else if panelName == "controls" {
           controls = [:]
         } else {
           status = [:]
         }
-      case "charge": updateCharge(r)
+      case "charge": if !ble || watched.contains("charge") { updateCharge(r) }
       case "cameras": cameraList = r.rows("cameras")
       case "stream.format" where r.int("stream") == stream:
         videoReady = false
@@ -812,7 +1024,10 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
     for (name, updates) in panelChanges {
       var panel = name == "controls" ? controls : status
       guard !panel.isEmpty else { continue }
-      panel["controls"] = panel.rows("controls").map { updates[$0.int("id")] ?? $0 }
+      panel["controls"] = panel.rows("controls").map { row in
+        guard let update = updates[row.int("id")] else { return row }
+        return mergeControl(row, update)
+      }
       if let icons = extraIcons[name] {
         panel["icons"] = panel.obj("icons").merging(icons) { _, v in v }
       }
@@ -821,21 +1036,95 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
     panelChanges.removeAll()
     extraIcons.removeAll()
   }
+
+  private func authentication(for car: Car, challenge: Row, radio: Bool) -> Row {
+    let nonce = UUID().uuidString
+    let proof = HMAC<SHA256>.authenticationCode(
+      for: Data("diaatool-auth\n\(challenge.str("nonce"))\n\(nonce)".utf8),
+      using: SymmetricKey(data: Data(car.token.utf8)))
+    return ["type": "auth", "id": 1, "device": car.device, "nonce": nonce, "proof": hex(proof),
+      "bleBudget": radio, "controlDeltas": true]
+  }
+
+  func requestPanel(_ name: String, offset: Int = 0) {
+    guard !ble || watched.contains(name), !loadingPanels.contains(name) else { return }
+    loadingPanels.insert(name)
+    var args: Row = offset > 0 ? ["offset": offset] : [:]
+    let layout = (name == "controls" ? controls : status).str("layout")
+    if offset == 0 && !layout.isEmpty { args["layout"] = layout }
+    send(name + ".get", args) { [weak self] _ in
+      self?.loadingPanels.remove(name)
+    }
+  }
+
+  private func cancelPanelRead(_ name: String) {
+    let type = name + ".get"
+    waiting = waiting.filter { $0.value.type != type }
+    loadingPanels.remove(name)
+    scheduleDeadline()
+  }
+
+  private func updatePanel(_ name: String, _ page: Row) {
+    var panel = page
+    if page.flag("refresh") {
+      let previous = name == "controls" ? controls : status
+      guard previous.str("layout") == page.str("layout") else { return }
+      let readings = Dictionary(page.rows("controls").map { ($0.int("id"), $0) }, uniquingKeysWith: { _, latest in latest })
+      panel = previous
+      panel["controls"] = previous.rows("controls").map { row in
+        readings[row.int("id")].map { mergeControl(row, $0) } ?? row
+      }
+      if let running = page["automations"] { panel["automations"] = running }
+    } else if budgetedBLE && page.int("offset") > 0 {
+      let previous = name == "controls" ? controls : status
+      var controls = previous.rows("controls")
+      var ids = Set(controls.map { $0.int("id") })
+      controls += page.rows("controls").filter { ids.insert($0.int("id")).inserted }
+      var groups = previous.rows("groups")
+      for group in page.rows("groups") {
+        if let i = groups.firstIndex(where: { $0.int("id") == group.int("id") }) {
+          var members = groups[i].rows("controls")
+          var existing = Set(members.map { $0.int("control") })
+          members += group.rows("controls").filter { existing.insert($0.int("control")).inserted }
+          groups[i]["controls"] = members
+        } else { groups.append(group) }
+      }
+      panel["controls"] = controls
+      panel["groups"] = groups
+    } else {
+      panelChanges[name] = nil
+      extraIcons[name] = nil
+    }
+    if name == "controls" { controls = panel } else { status = panel }
+  }
+
+  func showBatteryPanel(_ visible: Bool) {
+    batteryPanelVisible = visible
+    if ble { watches() }
+  }
+
   func watches() {
     guard ready else { return }
     let defaults = UserDefaults.standard
-    let showStatus = page == .status || (defaults.object(forKey: "strip") as? Bool ?? true) && !picture
-    let showCharge = page == .charging || defaults.bool(forKey: "alerts")
-    for (name, on) in [
+    let showStatus = page == .status || !ble && (defaults.object(forKey: "strip") as? Bool ?? true) && !picture
+    let showCharge = ble ? page == .charging && batteryPanelVisible : page == .charging || defaults.bool(forKey: "alerts")
+    let changes = [
       ("controls", page == .controls), ("statuscenter", showStatus), ("charge", showCharge),
-    ] {
-      guard access.permits(name + ".watch"), watched.contains(name) != on else { continue }
-      if on { watched.insert(name) } else { watched.remove(name) }
-      if !on && name == "charge" { charge = [:] }
-      send(name + ".watch", ["on": on]) { _ in }
-      if on && name != "charge" {
-        send(name + ".get") { _ in }
+    ]
+    for (name, on) in changes where !on && watched.contains(name) {
+      watched.remove(name)
+      if name == "charge" { charge = [:] }
+      else if ble {
+        cancelPanelRead(name)
+        panelChanges[name] = nil
+        extraIcons[name] = nil
       }
+      send(name + ".watch", ["on": false])
+    }
+    for (name, on) in changes where on && !watched.contains(name) && access.permits(name + ".watch") {
+      watched.insert(name)
+      send(name + ".watch", ["on": true])
+      if name != "charge" { requestPanel(name) }
     }
   }
   func updateCharge(_ row: Row) {
@@ -890,6 +1179,7 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
   func pageChanged() {
     if let streamSource, page != streamSource { stopVideo() }
     watches()
+    companion.pageChanged()
   }
   func openScreenControl() {
     guard streamSource == .screen, stream > 0, page == .screen else { return }

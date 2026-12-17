@@ -26,7 +26,16 @@ final class Link: NSObject, CBPeripheralDelegate {
   var pending = RadioQueue(), wire = Wire()
   var pin = "", host = ""
   var packet: ((Packet) -> Void)?
+  var budgetedBLE = false
+  private var handlingControl = false
+  func controlActive(_ active: Bool) {
+    guard handlingControl != active else { return }
+    handlingControl = active
+    pump()
+  }
   var receiving: (() -> Void)?
+  var radioDrained: (() -> Void)?
+  var radioIdle: Bool { pending.bytes == 0 && !pending.writing }
   var failure: ((String) -> Void)?
   init(clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
     self.clock = clock
@@ -34,6 +43,7 @@ final class Link: NSObject, CBPeripheralDelegate {
   func close(_ central: CBCentralManager?) {
     packet = nil
     receiving = nil
+    radioDrained = nil
     failure = nil
     network?.cancel()
     if let peer {
@@ -89,16 +99,15 @@ final class Link: NSObject, CBPeripheralDelegate {
   }
   func consume(_ data: Data) {
     guard !data.isEmpty else { return }
+    wire.allowBLEFragments = peer != nil
     receiving?()
     do { for frame in try wire.read(data) { packet?(frame) } } catch {
       failure?("Invalid DiaaTool frame")
     }
   }
-  func send(_ row: Row) {
-    guard let bytes = try? Wire.encode(row) else {
-      failure?("Message too large or invalid")
-      return
-    }
+  @discardableResult
+  func send(_ row: Row) -> Bool {
+    guard let bytes = try? Wire.encode(row) else { return false }
     if let network {
       network.send(
         content: bytes,
@@ -107,15 +116,18 @@ final class Link: NSObject, CBPeripheralDelegate {
         })
     } else {
       if row.str("type") == "input.touch", row.str("action") == "move", pending.bytes > 180 {
-        return
+        return true
       }
-      do { try pending.push(bytes, priority: row.str("type") == "pong") } catch {
-        failure?("Bluetooth queue is full")
-        return
+      let type = row.str("type")
+      let command = type.hasPrefix("control.") || type.hasSuffix(".watch") || type == "clipboard.ready"
+      let pieces = budgetedBLE ? Wire.bluetoothFrames(bytes) : [bytes]
+      do { try pending.push(pieces, priority: type == "pong", command: command) } catch {
+        return false
       }
       if row.str("type") == "pong" { lastRadioReply = clock() }
       pump()
     }
+    return true
   }
   @discardableResult
   func sendFile(_ request: Int, offset: Int, bytes: Data) -> Bool {
@@ -138,7 +150,7 @@ final class Link: NSObject, CBPeripheralDelegate {
       failure?("Bluetooth write unavailable")
       return
     }
-    if let chunk = pending.next(mtu: mtu) {
+    if let chunk = pending.next(mtu: mtu, holdOrdinary: handlingControl) {
       peer.writeValue(chunk, for: receiver, type: .withResponse)
     }
   }
@@ -184,6 +196,7 @@ final class Link: NSObject, CBPeripheralDelegate {
     }
     pending.acknowledge()
     pump()
+    if radioIdle { radioDrained?() }
   }
   func peripheral(_ p: CBPeripheral, didUpdateValueFor c: CBCharacteristic, error: Error?) {
     guard p === peer, c === notifications else { return }
@@ -193,7 +206,7 @@ final class Link: NSObject, CBPeripheralDelegate {
     }
     consume(bytes)
     // A ping cannot pass a partially sent frame. Acknowledge ongoing traffic without adding a timer.
-    if subscribed, packet != nil, wire.hasPartialFrame,
+    if !budgetedBLE, subscribed, packet != nil, wire.hasPartialFrame,
       clock() - lastRadioReply >= 5
     {
       send(["type": "pong", "time": 0])

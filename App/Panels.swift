@@ -100,6 +100,7 @@ struct Panel: View {
   @State private var search = ""
   @AppStorage("favorites") var favorites = ""
   var panel: Row { status ? s.status : s.controls }
+  var panelName: String { status ? "statuscenter" : "controls" }
   func token(_ id: Int) -> String { "|\(s.active?.id ?? "")-\(status)-\(id)|" }
   struct Group: Identifiable { var id: Int, name: String, items: [Row] }
   var groups: [Group] {
@@ -154,9 +155,15 @@ struct Panel: View {
             }
           }
         }
+        if panel.int("next") > 0 {
+          Button("Load more", systemImage: "arrow.down.circle") {
+            s.requestPanel(panelName, offset: panel.int("next"))
+          }.buttonStyle(.bordered).disabled(s.loadingPanels.contains(panelName))
+          if s.loadingPanels.contains(panelName) { ProgressView() }
+        }
       }.padding(20)
     }.searchable(text: $search, prompt: "Find in library")
-      .refreshable { s.send(status ? "statuscenter.get" : "controls.get") { _ in } }
+      .refreshable { s.requestPanel(panelName) }
   }
 }
 struct Tile: View {
@@ -164,8 +171,9 @@ struct Tile: View {
   var item: Row, icons: Row, pinned: Bool, toggle: () -> Void
   @State private var draft: Double?
   var id: Int { item.int("id") }
+  var commandLocked: Bool { s.busy.contains(id) || s.ble && !s.busy.isEmpty }
   func act(_ action: String, _ args: Row = [:]) {
-    guard !s.busy.contains(id) else { return }
+    guard !commandLocked else { return }
     s.busy.insert(id)
     s.send("control." + action, args.merging(["control": id]) { _, b in b }) { [weak s] _ in
       s?.busy.remove(id)
@@ -199,7 +207,7 @@ struct Tile: View {
           } label: {
             Image(systemName: "ellipsis.circle").font(.title2)
           }.accessibilityLabel("Choose state")
-        }.disabled(s.busy.contains(id))
+        }.disabled(commandLocked)
       case "stepper":
         HStack {
           Button("Less", systemImage: "minus") { act("step", ["direction": -1]) }.labelStyle(
@@ -211,7 +219,7 @@ struct Tile: View {
           Button("More", systemImage: "plus") { act("step", ["direction": 1]) }.labelStyle(
             .iconOnly
           ).buttonRepeatBehavior(.enabled)
-        }.buttonStyle(.bordered)
+        }.buttonStyle(.bordered).disabled(commandLocked)
       case "slider":
         let low = Double(item.int("min"))
         let high = Double(item.int("max"))
@@ -233,7 +241,7 @@ struct Tile: View {
               draft = nil
             }
           }.environment(\.layoutDirection, item.flag("inverted") ? .rightToLeft : .leftToRight)
-            .disabled(s.busy.contains(id))
+            .disabled(commandLocked)
         }
       default:
         if live.isEmpty {

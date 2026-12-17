@@ -9,6 +9,14 @@ import Foundation
 // silently becomes zero. Optional trip costs and capacity accept explicit null.
 
 typealias Row = [String: Any]
+
+func mergeControl(_ current: Row, _ patch: Row) -> Row {
+  var merged = current.merging(patch) { _, latest in latest }
+  if let live = patch["live"] as? Row {
+    merged["live"] = current.obj("live").merging(live) { _, latest in latest }
+  }
+  return merged
+}
 extension Dictionary where Key == String, Value == Any {
   func str(_ key: String) -> String { self[key] as? String ?? "" }
   func int(_ key: String) -> Int { (self[key] as? NSNumber)?.intValue ?? 0 }
@@ -33,7 +41,10 @@ enum Packet {
 struct Wire {
   static let chunk = 128 * 1024
   static let fileLimit = 8 * 1024 * 1024 * 1024
+  static let blePayload = 192
+  var allowBLEFragments = false
   private var buffer = Data()
+  private var bleMessage: Data?
   var hasPartialFrame: Bool { !buffer.isEmpty }
   static func encode(_ row: Row) throws -> Data {
     guard JSONSerialization.isValidJSONObject(row) else { throw WireError.invalid }
@@ -60,6 +71,19 @@ struct Wire {
     data.append(bytes)
     return data
   }
+
+  static func bluetoothFrames(_ data: Data) -> [Data] {
+    guard data.count > blePayload else { return [data] }
+    return stride(from: data.startIndex, to: data.endIndex, by: blePayload).map { start in
+      let end = min(start + blePayload, data.endIndex)
+      var length = UInt32(end - start + 2).bigEndian
+      var frame = withUnsafeBytes(of: &length) { Data($0) }
+      frame.append(4)
+      frame.append((start == data.startIndex ? 1 : 0) | (end == data.endIndex ? 2 : 0))
+      frame.append(data[start..<end])
+      return frame
+    }
+  }
   mutating func read(_ data: Data) throws -> [Packet] {
     buffer.append(data)
     var result = [Packet]()
@@ -71,6 +95,7 @@ struct Wire {
         (kind == 1 && (2...4_194_304).contains(size))
           || (kind == 2 && (14...16_777_216).contains(size))
           || (kind == 3 && (14...(13 + Self.chunk)).contains(size))
+          || (allowBLEFragments && kind == 4 && (3...194).contains(size))
       else { throw WireError.invalid }
       guard buffer.count >= size + 4 else { break }
       let end = i + 4 + size
@@ -84,12 +109,30 @@ struct Wire {
           .video(
             Int(buffer[i + 5]) * 256 + Int(buffer[i + 6]), Int(buffer[i + 7]), buffer[i + 17..<end])
         )
-      } else {
+      } else if kind == 3 {
         let request = buffer[i + 5..<i + 9].reduce(0) { ($0 << 8) | Int($1) }
         let offset = buffer[i + 9..<i + 17].reduce(UInt64(0)) { ($0 << 8) | UInt64($1) }
         guard (1...Int(Int32.max)).contains(request), offset <= UInt64(Self.fileLimit - (size - 13))
         else { throw WireError.invalid }
         result.append(.file(request, Int(offset), buffer[i + 17..<end]))
+      } else {
+        let flags = buffer[i + 5]
+        guard flags & ~UInt8(3) == 0 else { throw WireError.invalid }
+        if flags & 1 != 0 { bleMessage = Data() }
+        guard let count = bleMessage?.count, count <= 4_194_308 - (size - 2) else {
+          throw WireError.invalid
+        }
+        bleMessage?.append(buffer[i + 6..<end])
+        if flags & 2 != 0 {
+          guard let bytes = bleMessage, bytes.count >= 5, bytes[bytes.startIndex + 4] == 1 else {
+            throw WireError.invalid
+          }
+          bleMessage = nil
+          var decoder = Wire()
+          let complete = try decoder.read(bytes)
+          guard complete.count == 1, !decoder.hasPartialFrame else { throw WireError.invalid }
+          result.append(contentsOf: complete)
+        }
       }
       buffer.removeFirst(size + 4)
     }
@@ -107,6 +150,7 @@ struct Access {
     switch command.split(separator: ".").first {
     case "camera": return video && allowed.contains("cameras")
     case "screen": return allowed.contains("screen") && (command == "screen.power" || video)
+    case "wifi": return command == "wifi.endpoints"
     case "stream": return video
     case "input": return allowed.contains("screen")
     case "controls", "control": return allowed.contains("controls")
@@ -164,19 +208,43 @@ func csv(_ rows: [Row]) -> String {
 }
 struct RadioQueue {
   private var frames = [Data]()
+  private var commands = [Data]()
+  private var heartbeat: Data?
   private var active = Data()
   private(set) var writing = false
   private(set) var bytes = 0
-  mutating func push(_ data: Data, priority: Bool = false) throws {
-    guard !data.isEmpty, bytes + data.count <= 524288, frames.count < 128 else {
+  mutating func push(_ data: Data, priority: Bool = false, command: Bool = false) throws {
+    try push([data], priority: priority, command: command)
+  }
+  mutating func push(_ parts: [Data], priority: Bool, command: Bool) throws {
+    guard !parts.isEmpty, parts.allSatisfy({ !$0.isEmpty }) else { throw WireError.invalid }
+    if priority {
+      guard parts.count == 1 else { throw WireError.invalid }
+      let data = parts[0]
+      bytes += data.count - (heartbeat?.count ?? 0)
+      heartbeat = data
+      return
+    }
+    let added = parts.reduce(0) { $0 + $1.count }
+    guard bytes + added <= (command ? 25 * 1024 : 24 * 1024),
+      frames.count + commands.count + parts.count <= (command ? 136 : 132)
+    else {
       throw WireError.tooLarge
     }
-    if priority { frames.insert(data, at: 0) } else { frames.append(data) }
-    bytes += data.count
+    if command { commands.append(contentsOf: parts) } else { frames.append(contentsOf: parts) }
+    bytes += added
   }
-  mutating func next(mtu: Int) -> Data? {
+  mutating func next(mtu: Int, holdOrdinary: Bool = false) -> Data? {
     guard !writing, mtu > 0, bytes > 0 else { return nil }
-    if active.isEmpty { active = frames.removeFirst() }
+    if active.isEmpty {
+      if let heartbeat {
+        active = heartbeat
+        self.heartbeat = nil
+      } else {
+        if holdOrdinary && commands.isEmpty { return nil }
+        active = commands.isEmpty ? frames.removeFirst() : commands.removeFirst()
+      }
+    }
     let count = min(mtu, 180, active.count)
     let chunk = active.prefix(count)
     active.removeFirst(count)

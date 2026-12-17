@@ -57,6 +57,7 @@ struct Workspace: View {
   @State private var data = Row()
   @State private var cursor = Row()
   @State private var loading = false
+  @State private var displayedRequest = ""
   @State private var revision = 0
   @State private var edit: Record?
   @State private var loadingTrip: Int?
@@ -94,8 +95,10 @@ struct Workspace: View {
     let command = request
     if !more {
       loadingTrip = nil
-      rows = []
-      data = [:]
+      if page != .charging || displayedRequest != command {
+        rows = []
+        data = [:]
+      }
       cursor = [:]
       filter = search
     }
@@ -121,7 +124,8 @@ struct Workspace: View {
           enabled = r.flag("enabled")
         }
       }
-      rows += r.rows("rows")
+      if more { rows += r.rows("rows") } else { rows = r.rows("rows") }
+      displayedRequest = command
       cursor = [:]
       if r.int("nextId") > 0 {
         cursor = ["beforeId": r.int("nextId"), "beforeTime": r.int("nextTime")]
@@ -144,13 +148,13 @@ struct Workspace: View {
       }
     }
   }
-  var body: some View {
-    List {
-      if !tabs.isEmpty {
-        Picker("View", selection: $tab) {
-          ForEach(tabs.indices, id: \.self) { i in Text(tabs[i]).tag(i) }
-        }.pickerStyle(.segmented)
-      }
+  private var tabPicker: some View {
+    Picker("View", selection: $tab) {
+      ForEach(tabs.indices, id: \.self) { i in Text(tabs[i]).tag(i) }
+    }.pickerStyle(.segmented)
+  }
+
+  @ViewBuilder private var pageContents: some View {
       if page == .restart {
         maintenance
       } else {
@@ -187,8 +191,32 @@ struct Workspace: View {
         }
         if !cursor.isEmpty { Button("Load more") { fetch(true) }.disabled(loading || loadingTrip != nil) }
       }
-    }.task { fetch() }
+  }
+
+  var body: some View {
+    Group {
+      if page == .charging {
+        VStack(spacing: 0) {
+          tabPicker.padding([.horizontal, .top], 16).padding(.bottom, 10)
+          ScrollView {
+            VStack(alignment: .leading, spacing: 16) { pageContents }
+              .frame(maxWidth: 860, alignment: .leading)
+              .padding(16).frame(maxWidth: .infinity)
+          }
+        }
+      } else {
+        List {
+          if !tabs.isEmpty { tabPicker }
+          pageContents
+        }
+      }
+    }.task {
+        if page == .charging { s.showBatteryPanel(tab == 0) }
+        fetch()
+      }
+      .onDisappear { if page == .charging { s.showBatteryPanel(false) } }
       .onChange(of: tab) { _, _ in
+        if page == .charging { s.showBatteryPanel(tab == 0) }
         search = ""
         fetch()
       }
@@ -229,7 +257,7 @@ struct Workspace: View {
       if !data.obj("live").isEmpty { Section("Current trip") { trip(data.obj("live")) } }
     case "trips.range": Section("Estimated range · km") { Metrics(data: data.obj("range")) }
     case "charging.get":
-      Section("Battery") {
+      VStack(alignment: .leading, spacing: 14) {
         if !s.charge.isEmpty {
           Text("\(s.charge.label("soc"))%  ·  \(s.charge.str("stateName"))").font(.title2.bold())
           ProgressView(value: Double(max(0, min(100, s.charge.int("soc")))), total: 100)
@@ -245,7 +273,7 @@ struct Workspace: View {
             change("charging.set", ["paused": !paused])
           }
         }
-      }
+      }.frame(maxWidth: .infinity, alignment: .leading).card()
     case "logs.system":
       let lines = data.str("text").components(separatedBy: "\n").filter {
         search.isEmpty || $0.localizedCaseInsensitiveContains(search)

@@ -56,11 +56,21 @@ class NWBrowser {
   init(for descriptor: Descriptor, using parameters: Parameters) {}
   func start(queue: DispatchQueue) {}
 }
+class NWPathMonitor {
+  var pathUpdateHandler: ((Int) -> Void)?
+  func start(queue: DispatchQueue) {}
+  func cancel() {}
+}
 enum NWEndpoint {
-  typealias Host = String
-  case hostPort(host: String, port: Int)
+  struct Host: ExpressibleByStringLiteral {
+    init(_ value: String) {}
+    init(stringLiteral value: String) {}
+    static func ipv4(_ address: IPv4Address) -> Host { Host("") }
+  }
+  case hostPort(host: Host, port: Int)
   case service(name: String, type: String, domain: String, interface: String?)
 }
+struct IPv4Address { init?(_ address: String) { if address.isEmpty { return nil } } }
 class Player {
   var aspect: CGFloat = 1
   var waiting = true

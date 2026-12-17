@@ -261,8 +261,23 @@ final class CompanionClient: ObservableObject {
     if active { announce() }
   }
 
+  private var canUseInbox: Bool {
+    guard visible, let session else { return false }
+    return !session.ble || session.page == .companion
+  }
+
+  func pageChanged() {
+    guard let session, session.ble else { return }
+    if session.page == .companion {
+      announce()
+    } else if announced {
+      announced = false
+      session.send("clipboard.ready", ["active": false])
+    }
+  }
+
   private func announce() {
-    guard visible, let session, session.access.permits("clipboard.ready") else { return }
+    guard canUseInbox, let session, session.access.permits("clipboard.ready") else { return }
     if !announced {
       announced = true
       session.send("clipboard.ready", ["textFiles": session.access.permits("clipboard.file.send")]) { [weak self, weak session] reply in
@@ -321,7 +336,7 @@ final class CompanionClient: ObservableObject {
   }
 
   private func flushClipboard() {
-    guard visible, let session, let car = session.active?.id, session.access.permits("clipboard.send"),
+    guard canUseInbox, let session, let car = session.active?.id, session.access.permits("clipboard.send"),
       sending == nil, let item = outgoing[car]
     else { return }
     let epoch = session.generation
@@ -344,7 +359,7 @@ final class CompanionClient: ObservableObject {
   }
 
   private func flushFile() {
-    guard visible, let session, let car = session.active?.id, session.access.permits("clipboard.file.send"),
+    guard canUseInbox, let session, let car = session.active?.id, session.access.permits("clipboard.file.send"),
       sendingFile == nil, let item = outgoingFiles[car]?.first
     else { return }
     let epoch = session.generation
@@ -368,7 +383,7 @@ final class CompanionClient: ObservableObject {
   }
 
   private func deliver() {
-    guard visible, let session, let car = session.active?.id, let item = incoming,
+    guard canUseInbox, let session, let car = session.active?.id, let item = incoming,
       let writeClipboard
     else { return }
     if received[car] != item.id {
@@ -382,7 +397,7 @@ final class CompanionClient: ObservableObject {
   }
 
   func importTextFile() {
-    guard visible, let link = session, link.access.permits("clipboard.file.ack"),
+    guard canUseInbox, let link = session, link.access.permits("clipboard.file.ack"),
       let item = incomingFile, !importingFile
     else { return }
     let epoch = link.generation

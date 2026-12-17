@@ -55,7 +55,7 @@ struct Dashboard: View {
       }.navigationTitle("Remote").navigationBarTitleDisplayMode(.inline)
     } detail: {
       VStack(spacing: 0) {
-        if strip && s.ready && s.page != .status { StatusStrip() }
+        if strip && s.ready && !s.ble && s.page != .status { StatusStrip() }
         if !s.notice.isEmpty {
           HStack {
             Text(s.notice)

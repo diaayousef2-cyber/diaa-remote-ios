@@ -20,7 +20,7 @@ session=cut(session,"let content = UNMutableNotificationContent()","func play(",
 if os.sys.platform=="darwin":
     session="import CryptoKit\n"+session
 else:
-    session=cut(session,"let proof = HMAC","link.send([","let proof=[UInt8](repeating:0,count:32)\n                        ")
+    session=cut(session,"let proof = HMAC","return [\"type\": \"auth\"","let proof=[UInt8](repeating:0,count:32)\n    ")
 session=session.replace("UIDevice.current.name",'"Test iPad"')
 link=swift("Link")
 hexcode=link[link.index("func hex"):link.index("final class Link")]
@@ -28,9 +28,10 @@ hexcode=link[link.index("func hex"):link.index("final class Link")]
 transport=link[link.index("final class Link"):]
 transport=cut(transport,"  func open(","  func consume(","""
   var sent=[Row]()
-  func open(_ endpoint:NWEndpoint,expected:String){pin="test-certificate";network=NWConnection()}
+  static weak var lastOpened: Link?
+  func open(_ endpoint:NWEndpoint,expected:String){pin="test-certificate";network=NWConnection();Self.lastOpened=self}
 """)
-transport=transport.replace("func send(_ row: Row) {","func send(_ row: Row) { sent.append(row)")
+transport=transport.replace("func send(_ row: Row) -> Bool {","func send(_ row: Row) -> Bool { sent.append(row)")
 (out/"Session.swift").write_text(session,encoding="utf8")
 (out/"Fakes.swift").write_text("import Foundation\n"+hexcode+transport+"\n"+pathlib.Path("Tests/Fakes.swift").read_text(encoding="utf8"),encoding="utf8")
 exe=out/("check.exe" if os.name=="nt" else "check")

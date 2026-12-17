@@ -159,11 +159,17 @@ for _ in 0..<1000 {
   precondition(output == frame + media + sample)
 }
 var full = RadioQueue()
-try full.push(Data(repeating: 4, count: 524288))
+try full.push(Data(repeating: 4, count: 24 * 1024))
 do {
   try full.push(frame)
   fatalError("Queue exceeded bound")
 } catch {}
+try full.push(frame, command: true)
+try full.push(sample, priority: true)
+try full.push(frame, priority: true)
+precondition(full.next(mtu: 180) == frame)
+full.acknowledge()
+precondition(full.next(mtu: 180) == frame)
 session.connect(host: "test")
 receive(greeting)
 receive(logged)
@@ -337,12 +343,13 @@ peer.state = .connected
 let attemptsBeforeReconnect = central.connectionAttempts
 audit.connect(peer: peer)
 let replacementLink = audit.link
-precondition(central.connectionAttempts == attemptsBeforeReconnect)
+precondition(central.connectionAttempts == attemptsBeforeReconnect + 1)
+peer.state = .disconnecting
 audit.centralManager(central, didConnect: peer)
 precondition(peer.delegate == nil)
 peer.state = .disconnected
 audit.centralManager(central, didDisconnectPeripheral: peer, error: nil)
-precondition(audit.link === replacementLink && central.connectionAttempts == attemptsBeforeReconnect + 1)
+precondition(audit.link === replacementLink && central.connectionAttempts == attemptsBeforeReconnect + 2)
 audit.centralManager(central, didConnect: peer)
 precondition(peer.delegate === replacementLink)
 audit.disconnect()
@@ -639,3 +646,71 @@ do {
   precondition(saved == duplicate && saved.pathExtension == "txt" && recovered == text)
 }
 print("PASS · text-file queue, BLE capability, UTF-8 save and duplicate delivery")
+
+do {
+  let payload = try Wire.encode(["type": "controls", "body": String(repeating: "x", count: 700)])
+  let fragments = Wire.bluetoothFrames(payload)
+  precondition(fragments.count > 1 && fragments.allSatisfy { $0.count <= 198 })
+  let response = try Wire.encode(["type": "result", "re": 99, "ok": true])
+  for _ in 0..<1_000 {
+    let bytes = fragments[0] + response + fragments.dropFirst().reduce(Data(), +)
+    var wire = Wire()
+    wire.allowBLEFragments = true
+    var observed = [String]()
+    var offset = 0
+    while offset < bytes.count {
+      let end = min(bytes.count, offset + 1 + random(20))
+      for packet in try wire.read(bytes[offset..<end]) {
+        if case .message(let row) = packet { observed.append(row.str("type")) }
+      }
+      offset = end
+    }
+    precondition(observed == ["result", "controls"])
+  }
+
+  let session = Session(pairingStore: pairingStore)
+  let bluetooth = Link()
+  bluetooth.network = NWConnection()
+  bluetooth.peer = CBPeripheral()
+  session.link = bluetooth
+  session.active = Car(id: "wifi-test", name: "Hotspot", device: "device", token: "test-secret",
+    pin: "test-certificate", host: "", radio: "")
+  session.page = .controls
+  session.welcome = ["allows": ["controls", "status", "charging", "clipboard"], "bleBudget": true]
+  session.access = Access(session.welcome, ble: true)
+  session.companion.foreground(true)
+  session.companion.connect(session)
+  session.watches()
+  precondition(bluetooth.sent.map { $0.str("type") } == ["controls.watch", "controls.get"])
+  let pageID = session.serial
+  session.handle(.message(["type": "controls", "re": pageID, "layout": "test", "controls": [
+    ["id": 1, "name": "Vent", "state": 0, "live": ["left": 5, "right": 6]],
+  ]]))
+  session.handle(.message(["type": "control.delta", "control": ["id": 1, "center": "control", "live": ["left": 8]]]))
+  session.flushPanels()
+  let row = session.controls.rows("controls").first!
+  precondition(row.str("name") == "Vent" && row.obj("live").int("left") == 8 && row.obj("live").int("right") == 6)
+  session.page = .status
+  session.pageChanged()
+  precondition(bluetooth.sent.suffix(3).map { $0.str("type") } == ["controls.watch", "statuscenter.watch", "statuscenter.get"])
+  precondition(!bluetooth.sent.suffix(3).first!.flag("on"))
+  session.page = .trips
+  session.pageChanged()
+  precondition(bluetooth.sent.last?.str("type") == "statuscenter.watch" && session.watched.isEmpty)
+
+  session.send("control.press", ["control": 1]) { _ in }
+  let command = session.serial
+  session.discover()
+  let service = NWEndpoint.service(name: "Hotspot", type: "_diaatool._tcp", domain: "local.", interface: nil)
+  session.browser?.browseResultsChangedHandler?([NWBrowser.Result(endpoint: service)], 0)
+  let wifi = Link.lastOpened!
+  wifi.packet?(.message(["type": "hello", "id": "wifi-test", "nonce": "challenge", "protocol": 1]))
+  precondition(wifi.sent.first?.str("type") == "auth")
+  wifi.packet?(.message(["type": "welcome", "re": 1, "allows": ["controls", "trips"], "video": true]))
+  precondition(session.link === bluetooth && session.ble)
+  session.handle(.message(["type": "result", "re": command, "ok": true]))
+  precondition(session.link === wifi && !session.ble && session.page == .trips && bluetooth.packet == nil)
+  precondition(!wifi.sent.contains { $0.str("type") == "control.press" })
+  session.disconnect()
+}
+print("PASS · 1,000 constrained BLE fragment runs, visible-tab traffic, sparse readings and seamless handoff ordering")
