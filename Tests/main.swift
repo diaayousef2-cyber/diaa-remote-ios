@@ -760,6 +760,23 @@ do {
   precondition(NWPathMonitor.current == nil && session.browser == nil && session.nearby.isEmpty)
   paths.pathUpdateHandler?(1)
   precondition(!wifi.sent.contains { $0.str("type") == "wifi.endpoints" })
+  session.page = .controls
+  session.pageChanged()
+  let abandoned = session.serial
+  session.page = .trips
+  session.pageChanged()
+  session.page = .controls
+  session.pageChanged()
+  let reopenedID = session.serial
+  precondition(reopenedID != abandoned && wifi.sent.last?.str("type") == "controls.get")
+  session.handle(.message(["type": "controls", "re": abandoned, "layout": "stale", "controls": []]))
+  precondition(session.controls.str("layout") != "stale" && session.loadingPanels.contains("controls"))
+  session.handle(.message(["type": "controls", "re": reopenedID, "layout": "wifi", "controls": [
+    ["id": 1, "state": 1],
+  ]]))
+  session.handle(.message(["type": "control.delta", "control": ["id": 1, "state": 2]]))
+  session.flushPanels()
+  precondition(session.controls.rows("controls").first?.int("state") == 2)
   session.page = .charging
   session.pageChanged()
   session.showBatteryPanel(true)

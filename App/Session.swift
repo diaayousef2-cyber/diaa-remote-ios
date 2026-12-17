@@ -987,13 +987,13 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
       case "clipboard.incoming", "clipboard.file.incoming", "files.offers", "files.install", "capture.finished":
         companion.event(r)
       case "controls", "statuscenter":
-        if !ble || watched.contains(type) && (!budgetedBLE || pending?.type == type + ".get") {
+        if watched.contains(type) && (pending?.type == type + ".get" || (!budgetedBLE && r["re"] == nil)) {
           updatePanel(type, r)
         }
       case "control", "control.delta":
         let item = r.obj("control")
         let name = item.str("center") == "status" ? "statuscenter" : "controls"
-        guard !ble || watched.contains(name) else { return }
+        guard watched.contains(name) else { return }
         let id = item.int("id")
         panelChanges[name, default: [:]][id] = mergeControl(panelChanges[name]?[id] ?? [:], item)
         if !r.obj("icons").isEmpty {
@@ -1070,7 +1070,7 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
   }
 
   func requestPanel(_ name: String, offset: Int = 0) {
-    guard !ble || watched.contains(name), !loadingPanels.contains(name) else { return }
+    guard watched.contains(name), !loadingPanels.contains(name) else { return }
     loadingPanels.insert(name)
     var args: Row = offset > 0 ? ["offset": offset] : [:]
     let panel = name == "controls" ? controls : status
@@ -1145,7 +1145,7 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
     for (name, on) in changes where !on && watched.contains(name) {
       watched.remove(name)
       if name == "charge" { charge = [:] }
-      else if ble {
+      else {
         cancelPanelRead(name)
         panelChanges[name] = nil
         extraIcons[name] = nil
