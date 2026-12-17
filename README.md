@@ -17,20 +17,20 @@ The script runs the Swift host suite with Python 3, validates the app plist and 
 1. On the parked car, open DiaaTool → Remote. Enable the receiver and the chosen transport. Bluetooth LE is separate from classic Bluetooth.
 2. Allow local network or Bluetooth access when requested. In LiveContainer, check the host's permissions as well. Select the car found through Bonjour or enter the address shown in the car's Remote tab.
 3. For Wi-Fi, compare the **entire** SHA-256 certificate fingerprint with the Remote tab, ignoring colons and case. The preview link closes while you compare. After confirmation the client reconnects and checks the same car ID and certificate before sending a code. For BLE, tap **Pair new device** on the car first, scan, select the car, accept the system pairing prompt if shown and enter the six digits. From DiaaTool 5.93.3, BLE has 60 seconds to sign in.
-4. Use the same saved identity for either link. To switch, disconnect and select a nearby car or enter its IP. After Bluetooth-first onboarding, confirm the Wi-Fi certificate once. A changed certificate requires verification and a fresh pairing. Forget while connected revokes the device on the car. Offline removal affects this iPad only.
+4. Both links use the same saved identity. When the car and phone share a reachable local network, the app can switch from Bluetooth to Wi-Fi automatically. It checks the car ID and certificate, signs in with the saved key and waits for pending commands before switching. If the probe fails, Bluetooth stays connected. You can also select a nearby car or enter its address manually. A manual first Wi-Fi connection may ask you to verify the certificate. If a saved key is rejected, check the paired device on the car. Forget while connected revokes the device on the car. Offline removal affects only this phone or tablet.
 5. The car's permissions govern which pages are available. Settings controls theme, automatic login, status strip, codec, pointer shortcuts, charging notices and session log sharing.
 
 ## Features
 
 | Page | Wi-Fi | Bluetooth LE |
 | --- | --- | --- |
-| Control center and status | Grouped library, SVG icons, search, pins, state selection, sliders, steppers and live readings | Same commands and readings, with slower transfers |
+| Control center and status | Grouped library, SVG icons, search, pins, state selection, sliders, steppers and live readings | Six items per page. Only the open panel receives updates. A command pauses unrelated transfers until the car replies or the request times out. |
 | Screen | Live preview, tap to open full-screen controls, H.264 / HEVC, adaptive or fixed quality, ten touches, scroll, keyboard, navigation, media, volume and display power | Requires Wi-Fi |
 | Cameras | Receiver-provided list with live views, two-finger zoom, pan, reset, quality controls and stream statistics | Hidden |
 | Companion | Clipboard, bidirectional file transfer, APK staging, screen and camera capture, DVR imports, a local library and Files or Photos export | Clipboard and local library |
 | Trips | Period and date filters, totals, loaded-page CSV, distance chart, interactive route map, notes, range, places, costs and recording settings | Same |
 | Automations | Browse, search, create disabled drafts, duplicate, edit, compiler check, enable, completion, rearm and delete | Same |
-| Charging | Battery, limit, pause, resume, margin, one-time and daily windows, events and end notices | Same |
+| Charging | Battery, limit, pause, resume, margin, one-time and daily windows, events and end notices | Live readings and notices only while viewing Battery |
 | Logs | Activity pages, warning snapshot, local session, filters, copy, recording settings, confirmed snapshot clearing | Same |
 | Maintenance | Confirm restart, car-side preflight and identity verification after reconnect | Same if receiver permits |
 
@@ -44,7 +44,7 @@ Copied locations reach the car clipboard immediately and offer to open Google Ma
 
 On Windows with Swift installed run `python Tests/host.py`. The test harness parses all Swift files, compiles the production wire, icon, route, queue and chart logic, and exercises the session with in-memory substitutes for Apple services. On Windows it substitutes a test value for CryptoKit. On macOS it compiles the production HMAC operation. Both hosts exercise the Bluetooth delegate and write queue against a simulated peripheral. The optional `python Tests/hello.py CAR_HOST` reads one unauthenticated TLS greeting.
 
-Windows checks covered fragmented messages and media, invalid lengths, 20,000 deterministic wire and Annex B mutations, 5,000 SVG mutations, 1,000 varying-MTU queue runs, priority and capacity, permission gating, watch deduplication, update bursts, certificate substitution, BLE-first pairing, request routing and restart identity changes. Additional regressions cover late stream replies, interrupted writes, actual retry dispatch, missing restart identity, loss of the welcome packet after pairing, radio power cycles, pairing persistence and storage failure recovery, changed settings, 12 touch layouts and 126 SVG paths exported from the Android control library. The live receiver reported DiaaTool 5.91.0, protocol 1, TLS 1.3 and video support. The car's Bluetooth service and both GATT characteristics were started. No vehicle commands or configuration changes were made.
+Windows checks covered fragmented messages and media, invalid lengths, 20,000 deterministic wire and Annex B mutations, 5,000 SVG mutations, 1,000 varying-MTU queue runs, priority and capacity, permission gating, watch deduplication, update bursts, certificate substitution, BLE-first pairing, request routing and restart identity changes. Additional regressions cover late stream replies, interrupted writes, actual retry dispatch, missing restart identity, loss of the welcome packet after pairing, radio power cycles, pairing persistence and storage failure recovery, changed settings, 12 touch layouts and 126 SVG paths exported from the Android control library. Host tests also simulate duplicate connection callbacks, a hotspot change during an address lookup, delayed discovery, command completion during handoff and cancellation of idle monitors. These checks do not measure over-the-air Bluetooth throughput.
 
 Before relying on the app, check the following on Apple hardware.
 
