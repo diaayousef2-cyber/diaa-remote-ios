@@ -99,8 +99,6 @@ struct Dashboard: View {
         s.resumeCar = s.active ?? s.expected ?? s.retryCar ?? s.pendingRadio
         s.reset()
         s.stopScan()
-        s.browser?.cancel()
-        s.browser = nil
       } else if state == .active {
         s.monitorForeground(true)
         s.discover()

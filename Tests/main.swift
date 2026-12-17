@@ -731,7 +731,8 @@ do {
   precondition(bluetooth.sent.last?.str("type") == "controls.watch" && session.watched.isEmpty)
 
   session.welcome["wifiHandoff"] = true
-  session.handle(.message(["type": "wifi.available"]))
+  let paths = NWPathMonitor.current!
+  paths.pathUpdateHandler?(0)
   let firstHint = session.serial
   for _ in 0..<25 { session.handle(.message(["type": "wifi.available"])) }
   precondition(session.serial == firstHint && bluetooth.sent.last?.str("type") == "wifi.endpoints")
@@ -751,11 +752,29 @@ do {
   wifi.pin = fingerprint
   wifi.packet?(.message(["type": "hello", "id": "wifi-test", "nonce": "challenge", "protocol": 1]))
   precondition(wifi.sent.first?.str("type") == "auth")
-  wifi.packet?(.message(["type": "welcome", "re": 1, "allows": ["controls", "trips"], "video": true]))
+  wifi.packet?(.message(["type": "welcome", "re": 1, "allows": ["controls", "trips", "charging"], "video": true]))
   precondition(session.link === bluetooth && session.ble)
   session.handle(.message(["type": "result", "re": command, "ok": true]))
   precondition(session.link === wifi && !session.ble && session.page == .trips && bluetooth.packet == nil)
   precondition(!wifi.sent.contains { $0.str("type") == "control.press" })
+  precondition(NWPathMonitor.current == nil && session.browser == nil && session.nearby.isEmpty)
+  paths.pathUpdateHandler?(1)
+  precondition(!wifi.sent.contains { $0.str("type") == "wifi.endpoints" })
+  session.page = .charging
+  session.pageChanged()
+  session.showBatteryPanel(true)
+  precondition(session.watched.contains("charge"))
+  session.showBatteryPanel(false)
+  precondition(session.watched.contains("charge") == UserDefaults.standard.bool(forKey: "alerts"))
+  if !session.watched.contains("charge") {
+    session.handle(.message(["type": "charge", "soc": 75]))
+    precondition(session.charge.isEmpty)
+  }
+  session.page = .cars
+  session.pageChanged()
+  precondition(session.browser != nil && NWPathMonitor.current == nil)
+  session.monitorForeground(false)
+  precondition(session.browser == nil)
   session.disconnect()
 }
 print("PASS · 1,000 constrained BLE fragment runs, visible-tab traffic, sparse readings and seamless handoff ordering")

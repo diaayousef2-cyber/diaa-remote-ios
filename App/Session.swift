@@ -74,6 +74,7 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
   let companion = CompanionClient()
   var link: Link?, central: CBCentralManager?, browser: NWBrowser?
   private var networkMonitor: NWPathMonitor?
+  private var receivedPath = false
   private var handoff: Link?
   private var handoffHello = Row(), handoffWelcome = Row()
   private var handoffDeadline: TimeInterval?
@@ -163,6 +164,13 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
     if history.count > 300 { history.removeLast() }
   }
   func discover() {
+    guard monitorInForeground, !ready || ble || page == .cars else {
+      browser?.cancel()
+      browser = nil
+      if !nearby.isEmpty { nearby.removeAll() }
+      return
+    }
+    if ble && ready && networkMonitor == nil { monitorHandoff() }
     guard browser == nil else { return }
     let b = NWBrowser(for: .bonjour(type: "_diaatool._tcp", domain: nil), using: .tcp)
     browser = b
@@ -176,11 +184,17 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
       self.offerDiscoveredWiFi()
     }
     b.start(queue: .main)
+  }
+
+  private func monitorHandoff() {
     let paths = NWPathMonitor()
     networkMonitor = paths
+    // The monitor delivers the initial path too. Use that for the first address request.
+    receivedPath = false
     paths.pathUpdateHandler = { [weak self, weak paths] _ in
-      guard let self, self.networkMonitor === paths else { return }
-      self.triedWiFi.removeAll()
+      guard let self, let paths, self.networkMonitor === paths else { return }
+      if self.receivedPath { self.triedWiFi.removeAll() }
+      self.receivedPath = true
       self.offerDiscoveredWiFi()
       self.requestWiFiHints()
     }
@@ -275,6 +289,8 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
   }
 
   private func discardHandoff() {
+    networkMonitor?.cancel()
+    networkMonitor = nil
     handoff?.close(nil)
     handoff = nil
     handoffHello = [:]
@@ -525,6 +541,7 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
     access = Access()
     pairing = false
     connection = "Offline"
+    discover()
     cameraList = []
     stopVideo()
     let reason = "Connection ended. Check the car before repeating a change."
@@ -578,8 +595,7 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
   func monitorForeground(_ foreground: Bool) {
     monitorInForeground = foreground
     if !foreground {
-      networkMonitor?.cancel()
-      networkMonitor = nil
+      discover()
       discardHandoff()
     }
     scheduleDeadline()
@@ -952,7 +968,6 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
           }
           watches()
           offerDiscoveredWiFi()
-          requestWiFiHints()
           scheduleDeadline()
         default: break
         }
@@ -1004,7 +1019,7 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
         } else {
           status = [:]
         }
-      case "charge": if !ble || watched.contains("charge") { updateCharge(r) }
+      case "charge": if watched.contains("charge") { updateCharge(r) }
       case "cameras": cameraList = r.rows("cameras")
       case "stream.format" where r.int("stream") == stream:
         videoReady = false
@@ -1113,15 +1128,17 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
   }
 
   func showBatteryPanel(_ visible: Bool) {
+    guard batteryPanelVisible != visible else { return }
     batteryPanelVisible = visible
-    if ble { watches() }
+    watches()
   }
 
   func watches() {
     guard ready else { return }
+    discover()
     let defaults = UserDefaults.standard
     let showStatus = page == .status || !ble && (defaults.object(forKey: "strip") as? Bool ?? true) && !picture
-    let showCharge = ble ? page == .charging && batteryPanelVisible : page == .charging || defaults.bool(forKey: "alerts")
+    let showCharge = page == .charging && batteryPanelVisible || !ble && defaults.bool(forKey: "alerts")
     let changes = [
       ("controls", page == .controls), ("statuscenter", showStatus), ("charge", showCharge),
     ]

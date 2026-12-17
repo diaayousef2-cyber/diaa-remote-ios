@@ -55,11 +55,13 @@ class NWBrowser {
   var browseResultsChangedHandler: (([Result], Int) -> Void)?
   init(for descriptor: Descriptor, using parameters: Parameters) {}
   func start(queue: DispatchQueue) {}
+  func cancel() {}
 }
 class NWPathMonitor {
+  static weak var current: NWPathMonitor?
   var pathUpdateHandler: ((Int) -> Void)?
-  func start(queue: DispatchQueue) {}
-  func cancel() {}
+  func start(queue: DispatchQueue) { Self.current = self }
+  func cancel() { if Self.current === self { Self.current = nil } }
 }
 enum NWEndpoint {
   struct Host: ExpressibleByStringLiteral {
