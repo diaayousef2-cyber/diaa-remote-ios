@@ -313,8 +313,10 @@ precondition(central.scanning)
 audit.centralManager(central, didDiscover: peer, advertisementData: [:], rssi: -40)
 precondition(audit.radios[peer.identifier] === peer)
 audit.connect(peer: peer)
+peer.state = .connected
 audit.centralManager(central, didConnect: peer)
 precondition(peer.requested == [Link.service] && !central.scanning)
+peer.state = .disconnected
 audit.centralManager(central, didDiscover: CBPeripheral(), advertisementData: [:], rssi: -40)
 precondition(audit.radios.count == 1)
 let thirdHello = greeting.merging(["id": "third"]) { _, b in b }
@@ -351,7 +353,13 @@ peer.state = .disconnected
 audit.centralManager(central, didDisconnectPeripheral: peer, error: nil)
 precondition(audit.link === replacementLink && central.connectionAttempts == attemptsBeforeReconnect + 2)
 audit.centralManager(central, didConnect: peer)
+precondition(peer.delegate == nil)
+peer.state = .connected
+audit.centralManager(central, didConnect: peer)
 precondition(peer.delegate === replacementLink)
+peer.requested = []
+audit.centralManager(central, didConnect: peer)
+precondition(peer.requested.isEmpty)
 audit.disconnect()
 let existing = audit.cars[0]
 audit.notice = ""
@@ -688,7 +696,7 @@ do {
   bluetooth.peer = CBPeripheral()
   session.link = bluetooth
   session.active = Car(id: "wifi-test", name: "Hotspot", device: "device", token: "test-secret",
-    pin: "test-certificate", host: "", radio: "")
+    pin: "", host: "", radio: "")
   session.page = .controls
   session.welcome = ["allows": ["controls", "status", "charging", "clipboard"], "bleBudget": true]
   session.access = Access(session.welcome, ble: true)
@@ -722,12 +730,25 @@ do {
   session.pageChanged()
   precondition(bluetooth.sent.last?.str("type") == "controls.watch" && session.watched.isEmpty)
 
+  session.welcome["wifiHandoff"] = true
+  session.handle(.message(["type": "wifi.available"]))
+  let firstHint = session.serial
+  for _ in 0..<25 { session.handle(.message(["type": "wifi.available"])) }
+  precondition(session.serial == firstHint && bluetooth.sent.last?.str("type") == "wifi.endpoints")
+  let fingerprint = String(repeating: "a", count: 64)
+  session.handle(.message(["type": "wifi.endpoints.result", "re": firstHint,
+    "fingerprint": fingerprint, "addresses": ["192.168.1.2"]]))
+  precondition(session.serial == firstHint + 1 && bluetooth.sent.last?.str("type") == "wifi.endpoints")
+  session.handle(.message(["type": "wifi.endpoints.result", "re": session.serial,
+    "fingerprint": fingerprint, "addresses": [String]()]))
+  precondition(session.serial == firstHint + 1 && session.active?.pin == "")
   session.send("control.press", ["control": 1]) { _ in }
   let command = session.serial
   session.discover()
   let service = NWEndpoint.service(name: "Hotspot", type: "_diaatool._tcp", domain: "local.", interface: nil)
   session.browser?.browseResultsChangedHandler?([NWBrowser.Result(endpoint: service)], 0)
   let wifi = Link.lastOpened!
+  wifi.pin = fingerprint
   wifi.packet?(.message(["type": "hello", "id": "wifi-test", "nonce": "challenge", "protocol": 1]))
   precondition(wifi.sent.first?.str("type") == "auth")
   wifi.packet?(.message(["type": "welcome", "re": 1, "allows": ["controls", "trips"], "video": true]))

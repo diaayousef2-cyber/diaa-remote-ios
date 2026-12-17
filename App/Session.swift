@@ -188,26 +188,29 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
   }
 
   private func offerDiscoveredWiFi() {
-    guard ble, ready, let car = active, !car.pin.isEmpty, let endpoint = nearby[car.name] else { return }
+    guard ble, ready, let car = handoffPinnedCar ?? active, !car.pin.isEmpty,
+      let endpoint = nearby[car.name] else { return }
     enqueueWiFi(endpoint, host: "", car: car)
   }
 
   private func requestWiFiHints() {
-    guard ble, ready, welcome.flag("wifiHandoff"), !networkHintPending, let saved = active else { return }
-    if !busy.isEmpty { refreshNetworkHint = true; return }
+    guard ble, ready, welcome.flag("wifiHandoff"), let saved = active else { return }
+    // A path change can overtake a reply already queued on the radio.
+    if networkHintPending || !busy.isEmpty { refreshNetworkHint = true; return }
     refreshNetworkHint = false
     networkHintPending = true
     let owner = generation
     send("wifi.endpoints") { [weak self] row in
       guard let self, self.generation == owner else { return }
       self.networkHintPending = false
-      guard self.ble, row.str("type") == "wifi.endpoints.result" else { return }
+      guard self.ble, !self.refreshNetworkHint, row.str("type") == "wifi.endpoints.result" else { return }
       var car = saved
       let pin = row.str("fingerprint").replacingOccurrences(of: ":", with: "").lowercased()
       guard pin.count == 64, pin.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
         car.pin.isEmpty || car.pin == pin
       else { return }
       car.pin = pin
+      self.handoffPinnedCar = car
       if let endpoint = self.nearby[car.name] { self.enqueueWiFi(endpoint, host: "", car: car) }
       for host in (row["addresses"] as? [String] ?? []).prefix(6) {
         guard let address = IPv4Address(host) else { continue }
@@ -289,6 +292,7 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
     let newHello = handoffHello, newWelcome = handoffWelcome
     handoff = nil
     discardHandoff()
+    car.pin = next.pin
     if !next.host.isEmpty { car.host = next.host }
     _ = remember(car)
     companion.disconnect()
@@ -385,7 +389,7 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
   }
   func centralManager(_ c: CBCentralManager, didConnect p: CBPeripheral) {
     guard c === central, let link, link.peer === p else { return }
-    if closingRadios.contains(p.identifier) && p.state != .connected { return }
+    guard p.state == .connected, p.delegate !== link else { return }
     closingRadios.remove(p.identifier)
     radioReconnectDeadline = nil
     scheduleDeadline()
@@ -619,6 +623,7 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
   func tick() {
     cancelDeadline()
     defer {
+      if refreshNetworkHint && !networkHintPending && busy.isEmpty { requestWiFiHints() }
       promoteWiFiIfReady()
       scheduleDeadline()
     }
@@ -793,7 +798,7 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
   }
   func handle(_ packet: Packet) {
     defer {
-      if refreshNetworkHint && busy.isEmpty { requestWiFiHints() }
+      if refreshNetworkHint && !networkHintPending && busy.isEmpty { requestWiFiHints() }
       promoteWiFiIfReady()
     }
     receivedTraffic()
