@@ -119,7 +119,7 @@ final class Link: NSObject, CBPeripheralDelegate {
         return true
       }
       let type = row.str("type")
-      let command = type.hasPrefix("control.") || type.hasSuffix(".watch") || type == "clipboard.ready"
+      let command = type.hasPrefix("control.")
       let pieces = budgetedBLE ? Wire.bluetoothFrames(bytes) : [bytes]
       do { try pending.push(pieces, priority: type == "pong", command: command) } catch {
         return false

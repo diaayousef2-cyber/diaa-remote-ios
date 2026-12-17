@@ -618,7 +618,10 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
   }
   func tick() {
     cancelDeadline()
-    defer { scheduleDeadline() }
+    defer {
+      promoteWiFiIfReady()
+      scheduleDeadline()
+    }
     let now = ProcessInfo.processInfo.systemUptime
     if let deadline = handoffDeadline, now >= deadline {
       finishHandoffAttempt()
@@ -1050,8 +1053,12 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
     guard !ble || watched.contains(name), !loadingPanels.contains(name) else { return }
     loadingPanels.insert(name)
     var args: Row = offset > 0 ? ["offset": offset] : [:]
-    let layout = (name == "controls" ? controls : status).str("layout")
-    if offset == 0 && !layout.isEmpty { args["layout"] = layout }
+    let panel = name == "controls" ? controls : status
+    let layout = panel.str("layout")
+    if offset == 0 && !layout.isEmpty {
+      args["layout"] = layout
+      if budgetedBLE { args["shown"] = panel.rows("controls").count }
+    }
     send(name + ".get", args) { [weak self] _ in
       self?.loadingPanels.remove(name)
     }
@@ -1066,10 +1073,12 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
 
   private func updatePanel(_ name: String, _ page: Row) {
     var panel = page
+    let rows = page.rows("controls")
     if page.flag("refresh") {
       let previous = name == "controls" ? controls : status
       guard previous.str("layout") == page.str("layout") else { return }
-      let readings = Dictionary(page.rows("controls").map { ($0.int("id"), $0) }, uniquingKeysWith: { _, latest in latest })
+      let readings = Dictionary(rows.map { ($0.int("id"), $0) }, uniquingKeysWith: { _, latest in latest })
+      for id in readings.keys { panelChanges[name]?[id] = nil }
       panel = previous
       panel["controls"] = previous.rows("controls").map { row in
         readings[row.int("id")].map { mergeControl(row, $0) } ?? row
@@ -1079,7 +1088,7 @@ final class Session: NSObject, ObservableObject, CBCentralManagerDelegate {
       let previous = name == "controls" ? controls : status
       var controls = previous.rows("controls")
       var ids = Set(controls.map { $0.int("id") })
-      controls += page.rows("controls").filter { ids.insert($0.int("id")).inserted }
+      controls += rows.filter { ids.insert($0.int("id")).inserted }
       var groups = previous.rows("groups")
       for group in page.rows("groups") {
         if let i = groups.firstIndex(where: { $0.int("id") == group.int("id") }) {

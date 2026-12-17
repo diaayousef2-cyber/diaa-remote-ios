@@ -649,6 +649,20 @@ print("PASS · text-file queue, BLE capability, UTF-8 save and duplicate deliver
 
 do {
   let payload = try Wire.encode(["type": "controls", "body": String(repeating: "x", count: 700)])
+  var radio = RadioQueue()
+  let watch = try Wire.encode(["type": "controls.watch"])
+  let commandFrame = try Wire.encode(["type": "control.press"])
+  let pong = try Wire.encode(["type": "pong"])
+  try radio.push(watch)
+  try radio.push(commandFrame, command: true)
+  try radio.push(pong, priority: true)
+  precondition(radio.next(mtu: 180, holdOrdinary: true) == pong)
+  radio.acknowledge()
+  precondition(radio.next(mtu: 180, holdOrdinary: true) == commandFrame)
+  radio.acknowledge()
+  precondition(radio.next(mtu: 180, holdOrdinary: true) == nil)
+  precondition(radio.next(mtu: 180) == watch)
+  radio.acknowledge()
   let fragments = Wire.bluetoothFrames(payload)
   precondition(fragments.count > 1 && fragments.allSatisfy { $0.count <= 198 })
   let response = try Wire.encode(["type": "result", "re": 99, "ok": true])
@@ -694,9 +708,19 @@ do {
   session.pageChanged()
   precondition(bluetooth.sent.suffix(3).map { $0.str("type") } == ["controls.watch", "statuscenter.watch", "statuscenter.get"])
   precondition(!bluetooth.sent.suffix(3).first!.flag("on"))
+  session.page = .controls
+  session.pageChanged()
+  let refresh = bluetooth.sent.last!
+  precondition(refresh.str("type") == "controls.get" && refresh.str("layout") == "test" && refresh.int("shown") == 1)
+  session.handle(.message(["type": "control.delta", "control": ["id": 1, "center": "control", "state": 0]]))
+  session.handle(.message(["type": "controls", "re": refresh.int("id"), "refresh": true, "layout": "test", "controls": [
+    ["id": 1, "center": "control", "state": 1, "live": ["left": 9, "right": 6]],
+  ]]))
+  session.flushPanels()
+  precondition(session.controls.rows("controls").first?.int("state") == 1)
   session.page = .trips
   session.pageChanged()
-  precondition(bluetooth.sent.last?.str("type") == "statuscenter.watch" && session.watched.isEmpty)
+  precondition(bluetooth.sent.last?.str("type") == "controls.watch" && session.watched.isEmpty)
 
   session.send("control.press", ["control": 1]) { _ in }
   let command = session.serial
