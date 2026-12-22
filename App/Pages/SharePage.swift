@@ -746,7 +746,7 @@ struct FileMark: View {
   }
 }
 
-private struct FileExport: UIViewControllerRepresentable {
+struct FileExport: UIViewControllerRepresentable {
   let url: URL
   func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
     UIDocumentPickerViewController(forExporting: [url], asCopy: true)
