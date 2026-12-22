@@ -222,7 +222,10 @@ enum Words {
   static func date(_ text: String, _ format: String) -> Date? { formatter(format).date(from: text) }
 
   private static var formatters: [String: DateFormatter] = [:]
+  private static let lock = NSLock()  // logs are read off the main thread
   private static func formatter(_ format: String) -> DateFormatter {
+    lock.lock()
+    defer { lock.unlock() }
     if let known = formatters[format] { return known }
     let made = DateFormatter()
     made.locale = Locale(identifier: "en_US_POSIX")
