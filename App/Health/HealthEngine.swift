@@ -47,7 +47,7 @@ private struct GaugesCard: View {
       if engine.state == .none {
         StateNote(state: .none, unread: "", none: "The engine computer gives none of these.")
       } else {
-        Tiles(minimum: 92, spacing: 10) {
+        Tiles(minimum: 84, spacing: 10) {
           ForEach(engine.gauges) { gauge in EngineDial(gauge: gauge, value: engine.values[gauge.id]) }
         }
       }

@@ -47,9 +47,10 @@ extension FaultState {
     case .unknown: return "circle.dashed"
     }
   }
-  func word(fresh: Bool) -> String {
+  /// `past`: of an earlier read than the last.
+  func word(fresh: Bool, past: Bool = false) -> String {
     switch self {
-    case .active: return fresh ? "Fault now" : "Fault at the last read"
+    case .active: return fresh ? "Fault now" : past ? "Fault then" : "Fault at the last read"
     case .pending: return "Not confirmed"
     case .stored: return "Stored"
     case .history: return "History"
@@ -112,11 +113,26 @@ private struct HealthWatch: ViewModifier {
   let health: HealthModel
   let sections: [HealthSection]
   @State private var page = UUID()
+  /// Another page may lie over this one: only the one in front speaks and taps.
+  @State private var front = false
 
   func body(content: Content) -> some View {
     content
-      .onAppear { health.show(sections, for: page) }
-      .onDisappear { health.hide(page) }
+      .onAppear {
+        front = true
+        health.show(sections, for: page)
+      }
+      .onDisappear {
+        front = false
+        health.hide(page)
+      }
+      .onChange(of: health.finished) { _, _ in
+        guard front else { return }
+        if let level = health.notice?.level, level == .warn || level == .bad { Haptic.warning() } else { Haptic.success() }
+      }
+      .onChange(of: health.notice) { _, notice in
+        if front, let notice { UIAccessibility.post(notification: .announcement, argument: notice.text) }
+      }
   }
 }
 
@@ -136,9 +152,6 @@ struct HealthFrame<Content: View>: View {
     .pageBackground()
     .navigationTitle(section.title)
     .navigationBarTitleDisplayMode(.inline)
-    .onChange(of: health.finished) { _, _ in
-      if let level = health.notice?.level, level == .warn || level == .bad { Haptic.warning() } else { Haptic.success() }
-    }
   }
 
   private func page(_ health: HealthModel) -> some View {
@@ -226,9 +239,6 @@ private struct HealthBar: View {
     }
     .frame(maxWidth: .infinity)
     .animation(.dBouncy, value: now)
-    .onChange(of: now) { _, next in
-      if case .notice(let notice) = next { UIAccessibility.post(notification: .announcement, argument: notice.text) }
-    }
   }
 
   private func title(_ job: HealthJob) -> String { job.name.isEmpty ? "Reading" : job.name }
@@ -397,7 +407,7 @@ private struct ColumnLayout: Layout {
   func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
     for (i, frame) in arrange(bounds.width, subviews).frames.enumerated() {
       subviews[i].place(
-        at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: ProposedViewSize(width: frame.width, height: frame.height))
+        at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: ProposedViewSize(width: frame.width, height: nil))
     }
   }
 }

@@ -31,6 +31,7 @@
           let seconds: Double = show(line.trimmingCharacters(in: .whitespacesAndNewlines))
           try? await Task.sleep(for: .seconds(seconds))
           if let part = Demo.after("down").flatMap(Double.init) { Self.scroll(part / 100) }
+          if let at = Demo.show.range(of: "+down"), let part = Double(Demo.show[at.upperBound...]) { Self.scroll(part / 100) }
           if Demo.show.hasSuffix("bottom") || Demo.show.hasSuffix("middle") {
             // In steps, as a finger does: what is not built yet has no true height.
             for step in 1...10 {
@@ -54,7 +55,9 @@
       }
       let windows = UIApplication.shared.connectedScenes.flatMap { ($0 as? UIWindowScene)?.windows ?? [] }
       let found = windows.flatMap(pages).filter { $0.window != nil && $0.bounds.width > 300 && !$0.isHidden }
-      guard let page = found.max(by: { $0.contentSize.height < $1.contentSize.height }) else { return }
+      // A page pushed over another leaves that one in the window: the last that can scroll is in front.
+      let long = found.filter { $0.bounds.height > 400 && $0.contentSize.height > $0.bounds.height }
+      guard let page = long.last ?? found.max(by: { $0.contentSize.height < $1.contentSize.height }) else { return }
       let last = page.contentSize.height + page.adjustedContentInset.bottom - page.bounds.height
       page.setContentOffset(CGPoint(x: 0, y: max(-page.adjustedContentInset.top, last * CGFloat(part))), animated: false)
     }

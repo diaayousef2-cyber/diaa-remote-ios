@@ -132,10 +132,11 @@ health-faults-code|light|health|health:faults+code|wait3
 health-faults-code-dark|dark|health|health:faults+raw|wait3
 health-faults-past|dark|health|health:faults+past|wait3
 health-units|dark|health|health:units|
+health-faults-end|light|health|health:faults+down45|
 health-units-bottom|light|health|health:units+bottom|
 health-battery|dark|health|health:battery|
 health-battery-light|light|health|health:battery|
-health-battery-bars|light|health|health:battery+bars+middle|
+health-battery-bars|light|health|health:battery+bars+down22|
 health-battery-bottom|dark|health|health:battery+bottom|
 health-battery-unread|light|health|health:battery|unread
 health-battery-quiet|dark|health|health:battery|quiet

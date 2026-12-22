@@ -32,11 +32,11 @@ private struct CountdownCard: View {
           Text("Whichever comes first.").font(.caption).foregroundStyle(Color.dMuted)
             .opacity(service.days != nil && service.km != nil ? 1 : 0)
         } else {
-          InfoNote(text: "Both reminders are off in the car.", symbol: "bell.slash.fill")
+          InfoNote(text: "The car gives no countdown: its reminder may be off.", symbol: "bell.slash.fill")
         }
         if service.hybridKm { InfoNote(text: "The distance counts hybrid driving only.", symbol: "engine.combustion.fill") }
         if let other = service.otherKm {
-          HealthLineRow(label: service.hybridKm ? "Other counter, all driving" : "Other counter, hybrid driving", value: other.formatted() + " km, reminder not in use")
+          HealthLineRow(label: service.hybridKm ? "All distance" : "Distance on the engine", value: other.formatted() + " km left, reminder not in use")
         }
       } else {
         StateNote(state: service.state, unread: "Not read yet. It comes by itself while the car is on.", none: "This car keeps no service countdown.")

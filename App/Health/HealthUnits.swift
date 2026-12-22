@@ -107,6 +107,7 @@ struct AreasCard: View {
         Text(area.words).font(.caption2).foregroundStyle(Color.dMuted)
       }
       .multilineTextAlignment(.leading)
+      .fixedSize(horizontal: false, vertical: true)
     }
     .accessibilityElement(children: .combine)
   }

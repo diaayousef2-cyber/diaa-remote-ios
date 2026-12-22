@@ -63,6 +63,7 @@ struct RetryNote: View {
       Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.dWarning)
         .accessibilityHidden(true)
       Text(message).font(.subheadline).foregroundStyle(Color.dText)
+        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
       Button("Retry", systemImage: "arrow.clockwise", action: retry).buttonStyle(PillButtonStyle())
     }

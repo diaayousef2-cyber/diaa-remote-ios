@@ -16,11 +16,9 @@ struct FaultsPage: View {
     let report: FaultReport = health.faults.report
     HealthFrame(section: .faults) {
       HealthColumns {
-        VStack(spacing: 14) {
-          FaultSummary(report: report, fresh: health.isFresh(report.fresh, .faults))
-          if !health.faults.reads.isEmpty { PastReads(reads: health.faults.reads, now: report.readAt) { past = $0 } }
-        }
+        FaultSummary(report: report, fresh: health.isFresh(report.fresh, .faults))
         FaultGroups(report: report, fresh: health.isFresh(report.fresh, .faults)) { code = $0 }
+        PastReads(reads: health.faults.reads, now: report.readAt) { past = $0 }
       }
     }
     .sheet(item: $code) { FaultSheet(code: $0, current: true) }
@@ -116,6 +114,8 @@ private struct FaultSummary: View {
 private struct FaultGroups: View {
   let report: FaultReport
   let fresh: Bool
+  /// One of the earlier reads, not the last.
+  var past = false
   let open: (FaultCode) -> Void
   @Environment(Session.self) private var session
 
@@ -124,9 +124,9 @@ private struct FaultGroups: View {
       VStack(spacing: 14) {
         if report.codes(.active).isEmpty && (report.counts?.active ?? 0) == 0 && report.units?.notAsked == 0 {
           Banner(
-            text: fresh ? "No unit reports a fault now" : "No unit reported a fault at the last read", symbol: "checkmark.seal.fill", tint: .dSuccess)
+            text: fresh ? "No unit reports a fault now" : past ? "No unit reported a fault then" : "No unit reported a fault at the last read", symbol: "checkmark.seal.fill", tint: .dSuccess)
         }
-        group(.active, fresh ? "Fault now" : "Fault at the last read", "")
+        group(.active, FaultState.active.word(fresh: fresh, past: past), "")
         group(.pending, "Not confirmed yet", "Noticed on this drive or the last one. They go by themselves if they do not come back.")
         group(.stored, "Stored, not failing now", "")
         history
@@ -251,7 +251,7 @@ private struct PastSheet: View {
               }
               .frame(maxWidth: .infinity, alignment: .leading)
             }
-            FaultGroups(report: report, fresh: false) { code = $0 }
+            FaultGroups(report: report, fresh: false, past: true) { code = $0 }
           } else if !problem.isEmpty {
             RetryNote(message: problem) { Task { await load() } }
           } else {
@@ -316,7 +316,7 @@ struct FaultSheet: View {
       VStack(alignment: .leading, spacing: 8) {
         Text(code.title).font(.title3.weight(.bold)).foregroundStyle(Color.dText).accessibilityAddTraits(.isHeader)
         FlowLayout(spacing: 6) {
-          HealthTag(text: code.state.word(fresh: fresh), symbol: code.state.symbol, tint: code.state.tint)
+          HealthTag(text: code.state.word(fresh: fresh, past: !current), symbol: code.state.symbol, tint: code.state.tint)
           if code.new { HealthTag(text: "New", symbol: "sparkle", tint: .dAccent) }
           if code.lamp { HealthTag(text: "Asks for a warning light", symbol: "light.beacon.max.fill", tint: .dWarning) }
           if code.contact { HealthTag(text: "A message, not a part", symbol: "bubble.left.fill", tint: .dMuted) }

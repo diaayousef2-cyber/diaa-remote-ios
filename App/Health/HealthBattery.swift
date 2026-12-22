@@ -29,15 +29,16 @@ private struct PackCard: View {
     let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(alignment: .center, spacing: 18))
     Card {
       HealthHead(title: "The pack", symbol: HealthSection.battery.symbol, tint: .dElectric) {
-        if battery.packAt != nil { ReadAge(date: battery.packAt, words: "Values from") }
+        if battery.packAt != nil { ReadAge(date: battery.packAt, words: "From the car") }
       }
       if pack.state == .ok {
         layout {
           RingGauge(value: (pack.soc ?? 0) / 100, tint: .dElectric, lineWidth: 11) {
             VStack(spacing: 0) {
               RollingText(text: Health.number(pack.soc), size: 32)
-              Text("% charged").font(.caption2).foregroundStyle(Color.dMuted)
+              Text("% charged").font(.caption2).foregroundStyle(Color.dMuted).lineLimit(1).minimumScaleFactor(0.5)
             }
+            .padding(.horizontal, 16)
           }
           .frame(width: 128, height: 128)
           .accessibilityElement(children: .combine)
@@ -180,7 +181,10 @@ private struct CellsCard: View {
 /// How far a cell is from the middle one, as a colour: blue below, orange above, strong from 20 mV on.
 private enum CellTint {
   static let full = 20.0
+  /// A few mV are nothing: such cells share one calm colour.
+  static let calm = 3.0
   static func color(_ off: Double) -> Color {
+    if abs(off) < calm { return .dElectric.opacity(0.35) }
     let part: Double = min(1, abs(off) / full)
     return (off < 0 ? Color.dRegen : Color.dEngine).opacity(0.12 + 0.88 * part)
   }
@@ -192,7 +196,7 @@ private struct CellLegend: View {
       Text("−20 mV")
       HStack(spacing: 2) {
         ForEach(-5..<6, id: \.self) { i in
-          RoundedRectangle(cornerRadius: 2).fill(i == 0 ? Color.dElectric.opacity(0.35) : CellTint.color(Double(i) * 4)).frame(height: 8)
+          RoundedRectangle(cornerRadius: 2).fill(CellTint.color(Double(i) * 4)).frame(height: 8)
         }
       }
       Text("+20 mV")
@@ -245,7 +249,7 @@ private struct CellChart: View {
       let shape = Path(roundedRect: grid.frame(i), cornerRadius: 5, style: .continuous)
       if let mv = cells.mv[i] {
         let off: Double = mv - cells.middle
-        context.fill(shape, with: .color(abs(off) < 1 ? Color.dElectric.opacity(0.35) : CellTint.color(off)))
+        context.fill(shape, with: .color(CellTint.color(off)))
       } else {
         context.stroke(shape, with: .color(.dMuted.opacity(0.6)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
       }
@@ -253,7 +257,8 @@ private struct CellChart: View {
       if i == picked || strong {
         context.stroke(shape, with: .color(i == picked ? .dText : .dWarning), lineWidth: 2.5)
       }
-      let number = Text("\(i + 1)").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.dText.opacity(0.75))
+      let deep: Bool = cells.mv[i].map { abs($0 - cells.middle) > CellTint.full * 0.6 } ?? false
+      let number = Text("\(i + 1)").font(.system(size: 9, weight: .semibold)).foregroundStyle(deep ? Color.white : Color.dText.opacity(0.75))
       context.draw(number, at: CGPoint(x: grid.frame(i).midX, y: grid.frame(i).midY))
     }
   }
@@ -268,7 +273,7 @@ private struct CellChart: View {
       let top: CGFloat = y(mv)
       let bar = CGRect(x: each * CGFloat(i) + each * 0.12, y: top, width: each * 0.76, height: size.height - top)
       let off: Double = mv - cells.middle
-      let tint: Color = i == picked ? .dText : cells.odd.contains(i + 1) ? .dWarning : abs(off) < 1 ? Color.dElectric.opacity(0.55) : CellTint.color(off).opacity(0.9)
+      let tint: Color = i == picked ? .dText : cells.odd.contains(i + 1) ? .dWarning : abs(off) < CellTint.calm ? Color.dElectric.opacity(0.55) : CellTint.color(off)
       context.fill(Path(roundedRect: bar, cornerRadius: min(2, each / 3)), with: .color(tint))
     }
     var line = Path()
