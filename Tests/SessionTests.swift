@@ -411,6 +411,40 @@ func sessionTests() {
       equal(world.timers.waiting, 0)
     }
   }
+  // The owner switches touch off: the screen is only shown, and nothing is sent that would be refused.
+  for kind in [LinkKind.wifi, .bluetooth] {
+    let (world, session, link) = connected(kind) { $0.withheld = ["touch"] }
+    let types = ["input.touch", "input.key", "input.text", "input.scroll", "screen.power"]
+    func all() -> Int { types.reduce(0) { $0 + link.all($1).count } }
+    func tryAll() -> Int {
+      var refused = 0
+      for type in types {
+        session.send(type, ["action": "down", "pointer": 0])
+        session.ask(type, ["on": true]) { if case .failure(let error) = $0, error.code == "unavailable" { refused += 1 } }
+      }
+      return refused
+    }
+    check(session.viewOnly && session.can("screen"))
+    equal(tryAll(), types.count)
+    equal(all(), 0)
+    if kind == .wifi {
+      session.video.open(.screen)
+      equal(link.all("screen.start").count, 1)
+    }
+    link.say(["type": "allows.changed", "allows": ["screen", "touch"]])
+    check(!session.viewOnly)
+    equal(tryAll(), 0)
+    equal(all(), types.count * 2)
+    link.say(["type": "allows.changed", "allows": ["screen"]])
+    check(session.viewOnly)
+    equal(tryAll(), types.count)
+    equal(all(), types.count * 2)
+    // A short loss of the link brings no controls back.
+    world.there = []
+    link.fail()
+    check(session.viewOnly && session.allowed.isEmpty)
+    session.disconnect()
+  }
   // Nothing keeps a session alive that nobody holds.
   do {
     weak var gone: Session?

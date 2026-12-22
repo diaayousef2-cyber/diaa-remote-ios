@@ -113,7 +113,7 @@ final class FakeLink: Transport {
     _ = world.timers.after(0.01) { [weak self] in
       guard let self else { return }
       self.welcomed = true
-      var allows = ["controls", "status", "screen", "charging", "restart", "clipboard", "textFiles"]
+      var allows = ["controls", "status", "screen", "charging", "restart", "clipboard", "textFiles", "touch"].filter { !self.world.withheld.contains($0) }
       if self.kind == .wifi { allows += ["cameras", "trips", "logs", "automations", "files", "weather", "health", "signals", "backup", "talk", "listen"] }
       var row: Row = ["type": "welcome", "allows": allows, "video": self.kind == .wifi, "links": self.world.links, "process": self.world.process, "boot": 1]
       if let id { row["re"] = id }
@@ -165,6 +165,8 @@ final class World: WifiService, RadioService {
   var links: Row = [:]
   /// Requests the car leaves unanswered.
   var hold = Set<String>()
+  /// What the owner switched off.
+  var withheld = Set<String>()
   /// Addresses and service names where the car answers, and whether it is in Bluetooth's reach.
   var there = Set<String>() { didSet { made.forEach { if !$0.welcomed { $0.greet() } } } }
   var near = false { didSet { if near { made.filter { $0.kind == .bluetooth && !$0.welcomed }.forEach { $0.greet() } } } }

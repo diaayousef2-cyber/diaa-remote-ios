@@ -225,6 +225,7 @@
       peer.paired = true
       var allows = ["controls", "status", "screen", "charging", "restart", "clipboard", "textFiles", "overview", "weather", "features"]
       if peer.transport == "wifi" { allows += ["cameras", "trips", "logs", "automations", "files", "themes", "health", "signals", "sounds", "seats", "backup", "talk", "listen"] }
+      if !Self.arguments.contains("-viewonly") { allows.append("touch") }
       var row: Row = [
         "type": "welcome", "device": ["id": device, "name": "Demo", "platform": "ios"] as Row, "allows": allows, "automations": true,
         "video": peer.transport == "wifi", "display": ["width": 1920, "height": 1080, "rotation": 0] as Row,

@@ -30,10 +30,14 @@ struct ScreenFull: View {
         }
       }
       .overlay(alignment: .bottom) {
+        if wide && open && session.viewOnly { ViewOnlyPill().padding(12).transition(.dArrive) }
+      }
+      .overlay(alignment: .bottom) {
         if keyboard { KeyRow(keyboard: $keyboard).transition(.move(edge: .bottom)) }
       }
       .animation(.dSmooth, value: wide)
       .animation(.dSmooth, value: keyboard)
+      .animation(.dSmooth, value: session.viewOnly)
     }
     .background(Color.black.ignoresSafeArea())
     .overlay(alignment: .top) { badges }
@@ -45,6 +49,11 @@ struct ScreenFull: View {
     .onDisappear {
       live.hide("full")
       if turned { Turn.landscape(false) }
+    }
+    .onChange(of: session.viewOnly) { _, now in
+      guard now else { return }
+      keyboard = false
+      withAnimation(.dSmooth) { open = true }
     }
     .onChange(of: size) { _, _ in follow() }
     .onChange(of: scene) { _, _ in follow() }
@@ -71,7 +80,7 @@ struct ScreenFull: View {
     return ZStack {
       ScreenCanvasView(
         player: live.player, session: session, control: true,
-        interactive: session.online && picture.showing && session.video.source == .screen,
+        interactive: session.online && !session.viewOnly && picture.showing && session.video.source == .screen,
         keyboard: keyboard,
         onTouch: { if open { withAnimation(.dSmooth) { open = false } } })
       StreamCover(video: session.video, picture: picture, retry: { live.retry() })
@@ -96,14 +105,16 @@ struct ScreenFull: View {
   @ViewBuilder private func dock(tall: CGFloat) -> some View {
     let content = VStack(spacing: 2) {
       DockButton(title: "Close", symbol: "xmark", action: close)
-      DockButton(title: "Back", symbol: "chevron.backward") { ScreenKeys.press("back", session) }
-      DockButton(title: "Home", symbol: "house") { ScreenKeys.press("home", session) }
-      DockButton(title: "Recent apps", symbol: "square.on.square") {
-        ScreenKeys.press("recents", session)
+      if !session.viewOnly {
+        DockButton(title: "Back", symbol: "chevron.backward") { ScreenKeys.press("back", session) }
+        DockButton(title: "Home", symbol: "house") { ScreenKeys.press("home", session) }
+        DockButton(title: "Recent apps", symbol: "square.on.square") {
+          ScreenKeys.press("recents", session)
+        }
+        VolumeMenu()
+        MediaMenu()
+        DockButton(title: "Keyboard", symbol: "keyboard", on: keyboard) { keyboard.toggle() }
       }
-      VolumeMenu()
-      MediaMenu()
-      DockButton(title: "Keyboard", symbol: "keyboard", on: keyboard) { keyboard.toggle() }
       moreMenu
     }
     .padding(5)
@@ -240,11 +251,30 @@ private struct ScreenMenuItems: View {
         live.record("screen")
       }
     }
-    Section {
-      Button("Wake the screen", systemImage: "sun.max") { ScreenKeys.power(true, session) }
-      Button("Turn the screen off", systemImage: "moon") { ScreenKeys.power(false, session) }
+    if !session.viewOnly {
+      Section {
+        Button("Wake the screen", systemImage: "sun.max") { ScreenKeys.power(true, session) }
+        Button("Turn the screen off", systemImage: "moon") { ScreenKeys.power(false, session) }
+      }
     }
     Toggle("Statistics", systemImage: "chart.xyaxis.line", isOn: $stats)
+  }
+}
+
+/// Why the fingers do nothing here, and where that is changed.
+private struct ViewOnlyPill: View {
+  var body: some View {
+    HStack(spacing: 10) {
+      Image(systemName: "eye.fill").font(.headline).foregroundStyle(Color.dAccent)
+      VStack(alignment: .leading, spacing: 1) {
+        Text("View only").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+        Text("Touch is off in the car's Remote tab").font(.caption).foregroundStyle(.white.opacity(0.75))
+      }
+    }
+    .padding(.horizontal, 18).padding(.vertical, 10)
+    .glass(Capsule())
+    .environment(\.colorScheme, .dark)
+    .accessibilityElement(children: .combine)
   }
 }
 
@@ -275,12 +305,17 @@ private struct RemotePad: View {
         .accessibilityLabel("More")
       }
       Spacer(minLength: 0)
-      ViewThatFits(in: .vertical) {
-        VStack(spacing: 18) {
-          arrows
+      if session.viewOnly {
+        ViewOnlyPill().transition(.dArrive)
+      } else {
+        ViewThatFits(in: .vertical) {
+          VStack(spacing: 18) {
+            arrows
+            rows
+          }
           rows
         }
-        rows
+        .transition(.dArrive)
       }
       Spacer(minLength: 0)
     }

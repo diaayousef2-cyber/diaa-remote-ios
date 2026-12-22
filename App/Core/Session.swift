@@ -20,7 +20,15 @@ import Observation
   private(set) var cars = [Car]()
   private(set) var found = [FoundCar]()
   private(set) var pairing: PairingPrompt?
-  private(set) var allowed = Set<String>()
+  private(set) var allowed = Set<String>() {
+    didSet {
+      // A short loss of the link takes no controls away.
+      let now = !allowed.isEmpty && !allowed.contains("touch")
+      if viewOnly != now, !allowed.isEmpty { viewOnly = now }
+    }
+  }
+  /// The owner lets nobody control the car's screen from afar: it is only shown.
+  private(set) var viewOnly = false
   private(set) var canStream = false
   private(set) var place: ParkedPlace?
   private(set) var bluetoothProblem: String?
@@ -752,10 +760,10 @@ import Observation
     switch family {
     case "control": needed = "controls"
     case "charge", "charging", "car": needed = "charging"
-    case "input": needed = "screen"
+    case "input": needed = "touch"
     case "screen":
-      needed = "screen"
       picture = type != "screen.power"
+      needed = picture ? "screen" : "touch"
     case "camera":
       needed = "cameras"
       picture = true

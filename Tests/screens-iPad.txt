@@ -30,3 +30,5 @@ talk-live|light|talk|talk:live|wait5
 trip-bottom|light|trips|trip:400+bottom|wait4
 health-dark|dark|health||
 features-light|light|features||
+talk-idle|dark|talk||
+talk-problem|dark|talk|talk:problem|wait3

@@ -16,23 +16,35 @@ struct LivePage: View {
   @State private var shown = false
   private let live = LiveModel.shared
 
+  /// What the owner shares; both while there is no link.
+  private var parts: [Part] {
+    let some = Part.allCases.filter { session.can($0 == .screen ? "screen" : "cameras") }
+    return some.isEmpty ? Part.allCases : some
+  }
+  private var now: Part { parts.contains(part) ? part : parts[0] }
+
   var body: some View {
+    let now = now
     ScrollView {
       VStack(spacing: 16) {
-        Picker("What to watch", selection: $part) {
-          ForEach(Part.allCases, id: \.self) { part in Text(part.rawValue).tag(part) }
+        if parts.count > 1 {
+          Picker("What to watch", selection: $part) {
+            ForEach(Part.allCases, id: \.self) { part in Text(part.rawValue).tag(part) }
+          }
+          .pickerStyle(.segmented)
+          .transition(.opacity)
         }
-        .pickerStyle(.segmented)
-        if part == .screen {
+        if now == .screen {
           ScreenPreview(live: live, space: space) { full = true }.transition(.opacity)
         } else {
           CameraGrid(live: live, space: space) { camera = $0 }.transition(.opacity)
         }
       }
       .pageColumn(960)
-      .animation(.dSmooth, value: part)
+      .animation(.dSmooth, value: now)
+      .animation(.dSmooth, value: parts)
     }
-    .refreshable { if part == .cameras { await live.loadCameras(force: true) } else { live.retry() } }
+    .refreshable { if now == .cameras { await live.loadCameras(force: true) } else { live.retry() } }
     .needsWiFi(session)
     .pageBackground()
     .navigationTitle("Live")
@@ -51,9 +63,21 @@ struct LivePage: View {
       shown = false
       follow()
     }
+    #if DEBUG
+      .task {
+        guard Demo.show == "full" else { return }
+        try? await Task.sleep(for: .seconds(1))
+        full = true
+      }
+    #endif
     .onChange(of: part) { _, _ in
       Haptic.select()
       follow()
+    }
+    // The owner moved a switch in the car: the picture ends or comes back by itself.
+    .onChange(of: session.allowed) { was, now in
+      follow()
+      if case .failed = session.video.phase, !now.subtracting(was).isDisjoint(with: ["screen", "cameras"]) { live.retry() }
     }
     .onChange(of: scene) { _, _ in follow() }
     .onChange(of: session.connection) { _, _ in follow() }
@@ -61,7 +85,7 @@ struct LivePage: View {
 
   private func follow() {
     live.use(session)
-    if shown && scene != .background && part == .screen {
+    if shown && scene != .background && now == .screen {
       live.show("preview", .screen, size: 960)
     } else {
       live.hide("preview")
@@ -81,7 +105,7 @@ private struct ScreenPreview: View {
         Button(action: open) { picture }
           .buttonStyle(PressableStyle(scale: 0.98))
           .accessibilityLabel("The car's screen")
-          .accessibilityHint("Opens it in full screen to control it")
+          .accessibilityHint(session.viewOnly ? "Opens it in full screen" : "Opens it in full screen to control it")
         StreamCover(video: session.video, picture: live.player.picture, retry: { live.retry() })
           .clipShape(RoundedRectangle(cornerRadius: Metrics.radius, style: .continuous))
       }
@@ -93,7 +117,8 @@ private struct ScreenPreview: View {
   private var picture: some View {
     ScreenCanvasView(player: live.player, session: session).allowsHitTesting(false)
     .overlay(alignment: .bottomTrailing) {
-      Label("Control", systemImage: "arrow.up.left.and.arrow.down.right")
+      Label(session.viewOnly ? "View only" : "Control", systemImage: session.viewOnly ? "eye.fill" : "arrow.up.left.and.arrow.down.right")
+        .contentTransition(.symbolEffect(.replace))
         .font(.footnote.weight(.semibold)).foregroundStyle(.white)
         .padding(.horizontal, 14).padding(.vertical, 9)
         .glass(Capsule())
@@ -109,13 +134,16 @@ private struct ScreenPreview: View {
   private var quick: some View {
     Card("Car screen", systemImage: "display") {
       FlowLayout(spacing: 8) {
-        Button("Wake", systemImage: "sun.max") { power(true) }
-        Button("Turn off", systemImage: "moon") { power(false) }
+        if !session.viewOnly {
+          Button("Wake", systemImage: "sun.max") { power(true) }
+          Button("Turn off", systemImage: "moon") { power(false) }
+        }
         Button("Screenshot", systemImage: "camera.viewfinder") { live.photo("screen") }
         RecordButton(live: live, source: "screen")
       }
       .buttonStyle(PillButtonStyle())
     }
+    .animation(.dSmooth, value: session.viewOnly)
   }
 
   private func power(_ on: Bool) { ScreenKeys.power(on, session) }

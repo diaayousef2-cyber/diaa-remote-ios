@@ -2,6 +2,9 @@ home-dark|dark|home||
 controls-dark|dark|controls||
 status-dark|dark|status||drive
 live-dark|dark|live||
+live-viewonly|light|live||viewonly
+live-full|dark|live|full|
+live-full-viewonly|dark|live|full|viewonly
 share-dark|dark|share||
 automations-dark|dark|automations||
 logs-dark|dark|logs||
