@@ -1,4 +1,6 @@
+import Charts
 import SwiftUI
+import UIKit
 
 struct LogsPage: View {
   private enum Part: String, CaseIterable {
@@ -11,24 +13,31 @@ struct LogsPage: View {
   @Environment(Session.self) private var session
   @State private var part = Part.activity
   @State private var search = ""
-  @State private var level = ""
+  @State private var level: LogLevel?
+  @State private var bin: Int?
   @State private var question: Question?
   private let model = LogsModel.shared
 
   var body: some View {
+    let items = items
+    let bins = LogBins(items)
+    let found = items.filter { fits($0, bins) }
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 10) {
         Picker("Log", selection: $part) {
           ForEach(Part.allCases, id: \.self) { part in Text(part.rawValue).tag(part) }
         }
         .pickerStyle(.segmented)
-        if part != .settings { SearchField(prompt: "Search", text: $search) }
-        if !levels.isEmpty { ChipPicker(options: levels, selection: $level) }
         switch part {
-        case .activity: activity
-        case .system: system
-        case .session: own
         case .settings: LogSettingsView()
+        case .session: own
+        case .activity, .system:
+          if !items.isEmpty {
+            LevelTiles(items: items, level: $level)
+            if let bins { LogHistogram(bins: bins, level: level, bin: $bin) }
+          }
+          SearchField(prompt: "Search", text: $search)
+          list(found)
         }
       }
       .pageColumn()
@@ -43,7 +52,7 @@ struct LogsPage: View {
       ToolbarItem(placement: .primaryAction) {
         if part != .settings {
           Menu("Log actions", systemImage: "ellipsis.circle") {
-            ExportLink(title: "Share what is shown", item: export)
+            ExportLink(title: "Share what is shown", item: export(found))
             if part == .activity && model.newest > 0 {
               Button("Clear the activity log", systemImage: "trash", role: .destructive, action: askClear)
             }
@@ -55,9 +64,27 @@ struct LogsPage: View {
     .onChange(of: part) { _, _ in
       Haptic.select()
       search = ""
-      level = ""
+      level = nil
+      bin = nil
     }
+    .onChange(of: model.entries.count) { _, _ in bin = nil }
     .task(id: "\(part.rawValue) \(session.online)") { await load() }
+  }
+
+  private var items: [LogItem] {
+    switch part {
+    case .activity: return model.entries
+    case .system: return model.lines
+    case .session, .settings: return []
+    }
+  }
+
+  private func fits(_ item: LogItem, _ bins: LogBins?) -> Bool {
+    if let level, item.level != level { return false }
+    if let bin, let bins, !bins.contains(item.date, in: bin) { return false }
+    guard !search.isEmpty else { return true }
+    return item.text.localizedCaseInsensitiveContains(search)
+      || item.source.localizedCaseInsensitiveContains(search)
   }
 
   private func load(force: Bool = false) async {
@@ -68,42 +95,14 @@ struct LogsPage: View {
     }
   }
 
-  // MARK: Filters
-
-  private var levels: [(value: String, title: String)] {
-    let known: [String]
-    switch part {
-    case .activity: known = Array(Set(model.entries.map(\.level)).filter { !$0.isEmpty }).sorted()
-    case .system: known = ["F", "E", "W"].filter { level in model.lines.contains { $0.level == level } }
-    case .session, .settings: known = []
-    }
-    guard known.count > 1 else { return [] }
-    return [("", "All")] + known.map { ($0, LogLine.title(of: $0)) }
-  }
-
-  private func fits(_ text: String, _ its: String) -> Bool {
-    (level.isEmpty || its == level) && (search.isEmpty || text.localizedCaseInsensitiveContains(search))
-  }
-
-  private var entries: [LogEntry] { model.entries.filter { fits($0.text + " " + $0.source, $0.level) } }
-  private var lines: [LogLine] { model.lines.filter { fits($0.text, $0.level) } }
-  private var ownLines: [String] {
-    session.log.filter { search.isEmpty || $0.localizedCaseInsensitiveContains(search) }
-  }
-
-  private var export: ExportText {
+  private func export(_ found: [LogItem]) -> ExportText {
     let name = part.rawValue + " log " + Words.wire(Date(), "yyyy-MM-dd HH.mm")
-    switch part {
-    case .activity:
-      let rows = entries.map(\.row)
+    if part == .activity {
+      let rows = found.map(\.row)
       return ExportText(name: name, csv: true) { csv(rows) }
-    case .system:
-      let text = lines.map(\.text)
-      return ExportText(name: name, csv: false) { text.joined(separator: "\n") }
-    case .session, .settings:
-      let text = ownLines
-      return ExportText(name: name, csv: false) { text.joined(separator: "\n") }
     }
+    let text = part == .session ? session.log : found.reversed().map { $0.row.str("text") }
+    return ExportText(name: name, csv: false) { text.joined(separator: "\n") }
   }
 
   private func askClear() {
@@ -115,140 +114,224 @@ struct LogsPage: View {
 
   // MARK: Lists
 
-  @ViewBuilder private var activity: some View {
-    if case .failed(let why) = model.activityState {
+  @ViewBuilder private func list(_ found: [LogItem]) -> some View {
+    let state = part == .activity ? model.activityState : model.systemState
+    let more = part == .activity && model.next > 0
+    if case .failed(let why) = state {
       RetryNote(message: why) { Task { await load(force: true) } }
     }
-    let shown = entries
-    if shown.isEmpty && model.next == 0 {
-      if model.activityState == .ready { none }
-      if model.activityState == .loading { SkeletonRows(count: 8, height: 60) }
+    if found.isEmpty && !more {
+      if state == .ready {
+        PictureNote(text: "Nothing to show", symbol: "checkmark.seal.fill")
+      } else if state == .loading {
+        SkeletonRows(count: 8, height: 64)
+      }
     }
-    ForEach(shown) { entry in EntryRow(entry: entry) }
-    if model.next > 0 {
+    let groups = LogGroup.collapse(found)
+    ForEach(groups.indices, id: \.self) { i in
+      if let title = heading(groups, i) {
+        Text(title).font(.subheadline.weight(.bold)).foregroundStyle(Color.dText)
+          .padding(.top, 8).accessibilityAddTraits(.isHeader)
+      }
+      LogRow(group: groups[i], search: search)
+    }
+    if more {
       MoreRows(state: model.moreState) { Task { await model.moreActivity(session) } }.id(model.next)
     }
   }
 
-  @ViewBuilder private var system: some View {
-    if case .failed(let why) = model.systemState {
-      RetryNote(message: why) { Task { await load(force: true) } }
-    } else if model.systemState == .loading && model.lines.isEmpty {
-      SkeletonRows(count: 8, height: 60)
-    } else if lines.isEmpty && model.systemState == .ready {
-      none
+  /// Said once at the first line of each hour.
+  private func heading(_ groups: [LogGroup], _ i: Int) -> String? {
+    guard let date = groups[i].item.date else { return nil }
+    if i > 0, let before = groups[i - 1].item.date,
+      Calendar.current.isDate(before, equalTo: date, toGranularity: .hour)
+    {
+      return nil
     }
-    ForEach(lines) { line in
-      LogText(text: line.text, tint: LogLine.tint(of: line.level))
-    }
+    let start = Calendar.current.dateInterval(of: .hour, for: date)?.start ?? date
+    let clock = start.formatted(date: .omitted, time: .shortened)
+    if Calendar.current.isDateInToday(date) { return "Today, " + clock }
+    if Calendar.current.isDateInYesterday(date) { return "Yesterday, " + clock }
+    return date.formatted(.dateTime.weekday().day().month()) + ", " + clock
   }
 
   @ViewBuilder private var own: some View {
-    let shown = ownLines
-    if shown.isEmpty { none }
-    ForEach(shown.indices.reversed(), id: \.self) { i in LogText(text: shown[i], tint: .dBorder) }
-  }
-
-  private var none: some View {
-    EmptyNote("Nothing to show", systemImage: "list.bullet.rectangle", message: "No entry matches.")
-  }
-}
-
-struct LogEntry: Identifiable {
-  let id: Int
-  let row: Row
-  let time: Int
-  let level: String
-  let source: String
-  let text: String
-
-  init(_ id: Int, _ row: Row) {
-    self.id = id
-    self.row = row
-    time = row.int("time")
-    level = row.str("level")
-    source = row.str("source")
-    text = row.str("text")
-  }
-}
-
-struct LogLine: Identifiable {
-  let id: Int
-  let text: String
-  let level: String
-
-  /// The level of a logcat line in its usual forms: " E/Tag" or " 123 456 E Tag:".
-  init(_ id: Int, _ text: String) {
-    self.id = id
-    self.text = text
-    let found = text.split(separator: " ", maxSplits: 8).prefix(8).first { part in
-      guard let first = part.first, "VDIWEF".contains(first) else { return false }
-      return part.count == 1 || part.dropFirst().first == "/"
-    }
-    level = found.map { String($0.prefix(1)) } ?? ""
-  }
-
-  static func title(of level: String) -> String {
-    switch level {
-    case "F": return "Fatal"
-    case "E": return "Errors"
-    case "W": return "Warnings"
-    default: return Words.title(level)
+    let lines = session.log.filter { search.isEmpty || $0.localizedCaseInsensitiveContains(search) }
+    SearchField(prompt: "Search", text: $search)
+    if lines.isEmpty { PictureNote(text: "Nothing yet", symbol: "iphone.radiowaves.left.and.right") }
+    ForEach(lines.indices.reversed(), id: \.self) { i in
+      HStack(alignment: .top, spacing: 10) {
+        IconBadge(symbol: "iphone", tint: .dAccent, size: 28)
+        Text(lines[i]).font(.caption.monospaced()).foregroundStyle(Color.dText).textSelection(.enabled)
+          .frame(maxWidth: .infinity, alignment: .leading)
+      }
+      .padding(10).cardSurface(radius: 14)
     }
   }
+}
 
-  static func tint(of level: String) -> Color {
-    let level = level.uppercased()
-    if level.hasPrefix("E") || level.hasPrefix("F") { return .dDanger }
-    if level.hasPrefix("W") { return .dWarning }
-    if level.hasPrefix("S") { return .dSuccess }
-    if level.hasPrefix("I") { return .dBlue }
-    return .dBorder
+// MARK: - Summary
+
+private struct LevelTiles: View {
+  let items: [LogItem]
+  @Binding var level: LogLevel?
+
+  var body: some View {
+    let counts = Dictionary(grouping: items, by: \.level).mapValues(\.count)
+    ScrollView(.horizontal, showsIndicators: false) {
+      HStack(spacing: 10) {
+        ForEach(LogLevel.allCases.filter { counts[$0] != nil }, id: \.self) { item in
+          tile(item, counts[item] ?? 0)
+        }
+      }
+    }
+    .scrollClipDisabled()
+  }
+
+  private func tile(_ item: LogLevel, _ count: Int) -> some View {
+    let on = level == item
+    let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+    return Button {
+      Haptic.select()
+      withAnimation(.dSnappy) { level = on ? nil : item }
+    } label: {
+      HStack(spacing: 10) {
+        Image(systemName: item.symbol).font(.title3).foregroundStyle(item.tint)
+        VStack(alignment: .leading, spacing: 0) {
+          RollingText(text: "\(count)", size: 22)
+          Text(item.title).font(.caption2.weight(.medium)).foregroundStyle(Color.dMuted)
+        }
+      }
+      .padding(.horizontal, 14).padding(.vertical, 10)
+      .cardSurface(radius: 16, tint: item.tint)
+      .overlay { if on { shape.strokeBorder(item.tint, lineWidth: 2) } }
+      .opacity(level == nil || on ? 1 : 0.55)
+    }
+    .buttonStyle(PressableStyle(haptic: false))
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(item.title)
+    .accessibilityValue("\(count)")
+    .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
   }
 }
 
-private struct EntryRow: View {
-  let entry: LogEntry
+/// When it was busy. A tap on a bar shows only that time.
+private struct LogHistogram: View {
+  let bins: LogBins
+  let level: LogLevel?
+  @Binding var bin: Int?
+  @State private var touched: Int?
+
+  var body: some View {
+    Card {
+      HStack {
+        Image(systemName: "chart.bar.xaxis").foregroundStyle(Color.dAccent)
+        Text(bin.map(bins.words) ?? "All of it").monospacedDigit().contentTransition(.numericText())
+        Spacer()
+        if bin != nil {
+          Button("Show all", systemImage: "xmark.circle.fill") { withAnimation(.dSnappy) { bin = nil } }
+            .labelStyle(.iconOnly).foregroundStyle(Color.dMuted).transition(.dMorph)
+        }
+      }
+      .font(.footnote.weight(.semibold)).foregroundStyle(Color.dText)
+      Chart(bins.bars.filter { level == nil || $0.level == level }) { bar in
+        BarMark(x: .value("Time", bar.bin), y: .value("Lines", bar.count), width: .fixed(8))
+          .foregroundStyle(bar.level.tint.opacity(bin == nil || bin == bar.bin ? 1 : 0.3))
+          .cornerRadius(2)
+      }
+      .chartXScale(domain: -1...LogBins.count)
+      .chartXAxis(.hidden)
+      .chartYAxis(.hidden)
+      .chartXSelection(value: $touched)
+      .frame(height: 76)
+      .accessibilityLabel("Lines over time")
+      HStack {
+        Text(edge(0))
+        Spacer()
+        Text(edge(LogBins.count))
+      }
+      .font(.caption2).monospacedDigit().foregroundStyle(Color.dMuted)
+    }
+    .animation(.dSmooth, value: level)
+    .onChange(of: touched) { _, now in
+      guard let now, bins.bars.contains(where: { $0.bin == now }), now != bin else { return }
+      Haptic.select()
+      bin = now
+    }
+  }
+
+  private func edge(_ bin: Int) -> String {
+    let date = bins.start.addingTimeInterval(bins.width * Double(bin))
+    let today = Calendar.current.isDateInToday(date)
+    return date.formatted(date: today ? .omitted : .abbreviated, time: .shortened)
+  }
+}
+
+// MARK: - Rows
+
+private struct LogRow: View {
+  let group: LogGroup
+  let search: String
   @State private var open = false
 
   var body: some View {
-    let tint = LogLine.tint(of: entry.level)
+    let item = group.item
+    let look = item.look
     HStack(alignment: .top, spacing: 12) {
-      Capsule().fill(tint).frame(width: 4)
+      Capsule().fill(item.level.tint).frame(width: 4)
+      IconBadge(symbol: look.symbol, tint: look.tint, size: 34)
       VStack(alignment: .leading, spacing: 4) {
         HStack(spacing: 6) {
-          Text(Words.date(entry.time).formatted(.dateTime.day().month().hour().minute().second()))
-            .monospacedDigit()
-          if !entry.source.isEmpty { Text("· " + entry.source).lineLimit(1) }
+          Text(item.source.isEmpty ? item.level.title : item.source).fontWeight(.semibold)
+            .foregroundStyle(look.tint).lineLimit(1)
           Spacer(minLength: 0)
-          if !entry.level.isEmpty { Text(Words.title(entry.level)).foregroundStyle(tint).fontWeight(.semibold) }
+          if group.count > 1 {
+            Text("×\(group.count)").fontWeight(.bold).foregroundStyle(item.level.tint)
+              .padding(.horizontal, 7).padding(.vertical, 2)
+              .background(Capsule().fill(item.level.tint.opacity(0.16)))
+          }
+          if let date = item.date {
+            Group {
+              if open {
+                Text(date.formatted(date: .abbreviated, time: .standard))
+              } else {
+                AgeText(date: date)
+              }
+            }
+            .foregroundStyle(Color.dMuted).monospacedDigit()
+          }
         }
-        .font(.caption2).foregroundStyle(Color.dMuted)
-        Text(entry.text).font(.footnote).foregroundStyle(Color.dText).lineLimit(open ? nil : 3)
+        .font(.caption2)
+        Text(marked(item.text)).font(.footnote).foregroundStyle(Color.dText).lineLimit(open ? nil : 2)
           .frame(maxWidth: .infinity, alignment: .leading)
+        if open, group.count > 1, let first = group.oldest {
+          Text("First at " + first.formatted(date: .omitted, time: .standard)).font(.caption2)
+            .foregroundStyle(Color.dMuted)
+        }
       }
     }
     .fixedSize(horizontal: false, vertical: true)
     .padding(12)
-    .cardSurface(radius: 14)
+    .cardSurface(radius: 16, tint: item.level == .error ? .dDanger : nil)
     .onTapGesture { withAnimation(.dSmooth) { open.toggle() } }
     .contextMenu {
-      Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = entry.text }
+      Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = item.row.str("text") }
     }
     .accessibilityElement(children: .combine)
+    .accessibilityValue(item.level.title)
   }
-}
 
-private struct LogText: View {
-  let text: String
-  let tint: Color
-  var body: some View {
-    HStack(alignment: .top, spacing: 8) {
-      Capsule().fill(tint).frame(width: 3)
-      Text(text).font(.caption2.monospaced()).foregroundStyle(Color.dText).textSelection(.enabled)
-        .frame(maxWidth: .infinity, alignment: .leading)
+  /// What was searched for stands out.
+  private func marked(_ text: String) -> AttributedString {
+    var out = AttributedString(text)
+    guard !search.isEmpty else { return out }
+    var from = out.startIndex
+    while from < out.endIndex, let hit = out[from...].range(of: search, options: .caseInsensitive) {
+      out[hit].backgroundColor = Color.dAmber.opacity(0.45)
+      out[hit].inlinePresentationIntent = .stronglyEmphasized
+      from = hit.upperBound
     }
-    .fixedSize(horizontal: false, vertical: true)
+    return out
   }
 }
 

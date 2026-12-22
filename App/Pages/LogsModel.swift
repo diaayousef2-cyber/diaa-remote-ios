@@ -5,12 +5,12 @@ import SwiftUI
 @MainActor @Observable final class LogsModel {
   static let shared = LogsModel()
 
-  private(set) var entries = [LogEntry]()
+  private(set) var entries = [LogItem]()
   private(set) var next = 0
   private(set) var newest = 0
   private(set) var activityState = LoadState.idle
   private(set) var moreState = LoadState.idle
-  private(set) var lines = [LogLine]()
+  private(set) var lines = [LogItem]()
   private(set) var systemState = LoadState.idle
   @ObservationIgnored private var generation = ""
   @ObservationIgnored private var car = ""
@@ -42,7 +42,7 @@ import SwiftUI
       let answer = try await session.request("logs.activity")
       guard mine == version else { return }
       withAnimation(.dSmooth) {
-        entries = numbered(answer.rows("rows"), from: 0)
+        entries = answer.rows("rows").map(LogItem.init)
         next = answer.int("next")
         newest = answer.int("newest")
         generation = answer.str("generation")
@@ -60,16 +60,12 @@ import SwiftUI
     do {
       let answer = try await session.request("logs.activity", ["before": next])
       guard mine == version else { return }
-      entries += numbered(answer.rows("rows"), from: entries.count)
+      entries += answer.rows("rows").map(LogItem.init)
       next = answer.int("next")
       moreState = .idle
     } catch {
       if mine == version { moreState = .failed(error.localizedDescription) }
     }
-  }
-
-  private func numbered(_ rows: [Row], from start: Int) -> [LogEntry] {
-    rows.enumerated().map { LogEntry(start + $0.offset, $0.element) }
   }
 
   func loadSystem(_ session: Session, force: Bool = false) async {
@@ -80,8 +76,13 @@ import SwiftUI
     do {
       let text = try await session.request("logs.system").str("text")
       guard owner == car else { return }
-      let parts = text.split(separator: "\n", omittingEmptySubsequences: true)
-      lines = parts.enumerated().map { LogLine($0.offset, String($0.element)) }
+      let year = Calendar.current.component(.year, from: Date())
+      let read = await Task.detached(priority: .userInitiated) { () -> [LogItem] in
+        let parts = text.split(separator: "\n", omittingEmptySubsequences: true)
+        return parts.reversed().map { LogItem(line: String($0), year: year) }
+      }.value
+      guard owner == car else { return }
+      withAnimation(.dSmooth) { lines = read }
       systemState = .ready
     } catch {
       if owner == car { systemState = Task.isCancelled ? .idle : .failed(error.localizedDescription) }

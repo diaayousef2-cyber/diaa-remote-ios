@@ -43,6 +43,18 @@ enum Thumbnails {
     return image
   }
 
+  static func size() async -> Int {
+    let folder = folder
+    return await Task.detached(priority: .utility) { () -> Int in
+      let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.fileSizeKey])
+      var total = 0
+      while let file = files?.nextObject() as? URL {
+        total += (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+      }
+      return total
+    }.value
+  }
+
   static func clear() {
     memory.removeAllObjects()
     try? FileManager.default.removeItem(at: folder)
