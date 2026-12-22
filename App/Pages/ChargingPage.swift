@@ -7,17 +7,21 @@ struct ChargingPage: View {
   @Environment(Session.self) private var session
 
   var body: some View {
+    let charge = session.charge
+    let plugged = charge.known && (charge.plugged || charge.plug == 5)
     ScrollView {
       LazyVStack(spacing: 14) {
+        ChargeBanner()
         ChargeHero()
-        if session.charge.history.count > 1 { ChargeChart().transition(.dArrive) }
-        LimitCard().appearStagger(1)
+        if plugged { PlugCard().transition(.dArrive) }
         ScheduleCard().appearStagger(2)
-        NoticeCard().appearStagger(3)
-        ChargeEvents().appearStagger(4)
+        if charge.history.count > 1 { ChargeChart().transition(.dArrive) }
+        ChargeEvents().appearStagger(3)
+        NoticeCard().appearStagger(4)
       }
       .pageColumn(760)
-      .animation(.dSmooth, value: session.charge.history.count > 1)
+      .animation(.dSmooth, value: charge.history.count > 1)
+      .animation(.dSmooth, value: plugged)
     }
     .pageBackground()
     .navigationTitle("Charging")
@@ -26,126 +30,32 @@ struct ChargingPage: View {
   }
 }
 
-private extension ChargeModel {
-  var tint: Color {
-    if let state, (5...8).contains(state) { return .dDanger }
-    if charging { return .dElectric }
-    if let soc, soc < 15 { return .dDanger }
-    if let soc, soc < 30 { return .dWarning }
-    return .dAccent
-  }
-
-  var remaining: Int? {
-    guard charging, let hours = fullHours, let minutes = fullMinutes, hours < 100 else { return nil }
-    return hours * 60 + minutes
-  }
-
-  var plugText: String {
-    switch plug {
-    case 2: return "AC"
-    case 3: return "DC"
-    case 4: return "AC and DC"
-    case 5: return "Powering a device"
-    case 1: return "Not plugged in"
-    default: return "–"
-    }
-  }
-}
-
-// MARK: - Hero
-
-private struct ChargeHero: View {
+/// The one thing worth knowing now, if there is one.
+private struct ChargeBanner: View {
   @Environment(Session.self) private var session
 
-  var body: some View {
+  private var note: Banner? {
     let charge = session.charge
-    VStack(alignment: .leading, spacing: 18) {
-      HStack(alignment: .firstTextBaseline, spacing: 4) {
-        Text(charge.soc.map { Words.number($0, 0) } ?? "–")
-          .font(.system(size: 64, weight: .bold, design: .rounded)).monospacedDigit()
-          .contentTransition(.numericText(value: charge.soc ?? 0))
-        Text("%").font(.title.weight(.semibold)).foregroundStyle(Color.dMuted)
-        Spacer()
-        badge(charge)
-      }
-      .foregroundStyle(Color.dText)
-      .animation(.dSmooth, value: charge.soc)
-      .accessibilityElement(children: .combine)
-      battery(charge)
-      if charge.known { facts(charge) }
+    guard charge.known else { return nil }
+    if let state = charge.state, (5...8).contains(state) {
+      return Banner(text: charge.stateName, symbol: "exclamationmark.triangle.fill", tint: .dDanger)
     }
-    .padding(20)
-    .cardSurface(tint: charge.charging ? .dElectric : nil)
-    .shimmer(!charge.known)
-    .animation(.dSmooth, value: charge.charging)
-    .animation(.dSmooth, value: charge.known)
-  }
-
-  private func badge(_ charge: ChargeModel) -> some View {
-    HStack(spacing: 6) {
-      if charge.charging {
-        Image(systemName: "bolt.fill").symbolEffect(.pulse).transition(.dMorph)
-      }
-      Text(charge.stateName.isEmpty ? "Reading" : charge.stateName).contentTransition(.opacity)
+    if charge.paused { return Banner(text: "Paused by you", symbol: "pause.circle.fill", tint: .dWarning) }
+    if charge.latched, let limit = charge.limit {
+      return Banner(text: "Held at \(limit)%", symbol: "hand.raised.fill", tint: .dBlue)
     }
-    .font(.footnote.weight(.semibold))
-    .foregroundStyle(charge.tint)
-    .padding(.horizontal, 12).padding(.vertical, 7)
-    .background(Capsule().fill(charge.tint.opacity(0.15)))
-    .animation(.dSnappy, value: charge.stateName)
-  }
-
-  private func battery(_ charge: ChargeModel) -> some View {
-    let level = (charge.soc ?? 0) / 100
-    return BatteryBar(level: charge.soc == nil ? nil : level, charging: charge.charging, tint: charge.tint)
-      .frame(height: 74)
-      .overlay {
-        if charge.enabled, let target = charge.target {
-          GeometryReader { proxy in
-            let x = 4 + (proxy.size.width - 15) * CGFloat(target) / 100
-            VStack(spacing: 2) {
-              Capsule().fill(Color.dText).frame(width: 2.5)
-              Text("\(target)").font(.caption2.weight(.bold)).foregroundStyle(Color.dText).fixedSize()
-            }
-            .frame(width: 26, height: 96)
-            .position(x: x, y: 44)
-          }
-          .animation(.dSmooth, value: target)
-          .transition(.opacity)
-        }
-      }
-      .padding(.bottom, charge.enabled ? 18 : 0)
-      .environment(\.layoutDirection, .leftToRight)
-      .accessibilityHidden(true)
-  }
-
-  private func facts(_ charge: ChargeModel) -> some View {
-    FlowLayout(spacing: 18) {
-      fact("Cable", charge.plugText, "powerplug")
-      if let power = charge.power, charge.charging {
-        fact("Power", Words.number(power) + " kW", "bolt")
-      }
-      if let minutes = charge.remaining {
-        fact("Full in", Words.duration(minutes * 60000), "clock")
-        fact("Ready at", ready(minutes), "flag.checkered")
-      }
-      if charge.asleep { fact("Car", "Asleep", "moon.zzz") }
-      if charge.latched { fact("Limit", "Holding", "hand.raised") }
+    if charge.state == 9 {
+      return Banner(text: "Waiting for the schedule", symbol: "calendar.badge.clock", tint: .dPurple)
     }
+    return nil
   }
 
-  private func ready(_ minutes: Int) -> String {
-    Date().addingTimeInterval(Double(minutes) * 60).formatted(date: .omitted, time: .shortened)
-  }
-
-  private func fact(_ title: String, _ value: String, _ symbol: String) -> some View {
-    VStack(alignment: .leading, spacing: 3) {
-      Label(title, systemImage: symbol).font(.caption).foregroundStyle(Color.dMuted)
-      Text(value).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Color.dText)
-        .contentTransition(.numericText())
-        .animation(.dSmooth, value: value)
+  var body: some View {
+    let note = note
+    VStack(spacing: 0) {
+      if let note { note.transition(.dArrive) }
     }
-    .accessibilityElement(children: .combine)
+    .animation(.dSmooth, value: note?.text)
   }
 }
 
@@ -187,6 +97,10 @@ private struct ChargeChart: View {
             .foregroundStyle(Color.dElectric).lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
         }
         .interpolationMethod(.monotone)
+        if session.charge.enabled, let target = session.charge.target, Double(target) <= high {
+          RuleMark(y: .value("Limit", Double(target)))
+            .foregroundStyle(Color.dAccent).lineStyle(StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+        }
         if let near {
           RuleMark(x: .value("Time", near.date)).foregroundStyle(Color.dBorder)
             .annotation(position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
@@ -203,113 +117,6 @@ private struct ChargeChart: View {
       .chartXSelection(value: $selected)
       .frame(height: 160)
       .accessibilityLabel("Battery level since the app opened")
-    }
-  }
-}
-
-// MARK: - Limit
-
-private struct LimitCard: View {
-  @Environment(Session.self) private var session
-  @State private var limit = 80.0
-  @State private var touched = false
-  @State private var working = false
-  @State private var done = false
-  @State private var question: Question?
-
-  var body: some View {
-    let charge = session.charge
-    Card("Charge limit", systemImage: "gauge.with.dots.needle.67percent") {
-      Toggle(isOn: Binding(get: { charge.enabled }, set: { apply(enabled: $0) })) {
-        VStack(alignment: .leading, spacing: 2) {
-          Text("Stop at \(Int(limit))%").font(.headline).monospacedDigit()
-            .contentTransition(.numericText(value: limit))
-          Text(charge.enabled ? "On" : "Off: the car charges until it is full").font(.caption)
-            .foregroundStyle(Color.dMuted)
-        }
-      }
-      .tint(Color.dAccent)
-      Slider(value: $limit, in: 30...100, step: 1) {
-        Text("Charge limit")
-      } minimumValueLabel: {
-        Text("30")
-      } maximumValueLabel: {
-        Text("100")
-      }
-      .font(.caption).foregroundStyle(Color.dMuted).tint(Color.dAccent)
-      .onChange(of: limit) { was, now in
-        if Int(now) != Int(was) && touched && Int(now) % 5 == 0 { Haptic.select() }
-        touched = Int(now) != (charge.target ?? Int(now))
-      }
-      .accessibilityValue("\(Int(limit)) percent")
-      HStack(spacing: 8) {
-        if touched || done {
-          Button {
-            apply(enabled: true)
-          } label: {
-            Label(done ? "Set" : "Set to \(Int(limit))%", systemImage: done ? "checkmark" : "arrow.up")
-              .contentTransition(.symbolEffect(.replace))
-          }
-          .buttonStyle(PillButtonStyle(prominent: true, tint: done ? .dSuccess : nil))
-          .transition(.dMorph)
-        }
-        Spacer(minLength: 0)
-        if charge.known && (charge.plugged || charge.paused) { pause(charge) }
-      }
-    }
-    .shimmer(working)
-    .disabled(working || !session.online || !charge.known)
-    .animation(.dSnappy, value: limit)
-    .animation(.dSmooth, value: touched)
-    .animation(.dSmooth, value: done)
-    .onAppear { follow() }
-    .onChange(of: charge.target) { _, _ in if !working { follow() } }
-    .asks($question)
-  }
-
-  private func pause(_ charge: ChargeModel) -> some View {
-    Button(charge.paused ? "Resume" : "Pause", systemImage: charge.paused ? "play.fill" : "pause.fill") {
-      if charge.paused {
-        send(["paused": false], "Charging goes on")
-      } else {
-        question = Question(
-          title: "Pause charging?", message: "The car stops charging until you resume it.",
-          button: "Pause"
-        ) { send(["paused": true], "Charging paused") }
-      }
-    }
-    .buttonStyle(PillButtonStyle(tint: charge.paused ? .dSuccess : .dWarning))
-  }
-
-  private func follow() {
-    guard let target = session.charge.target else { return }
-    withAnimation(.dSmooth) { limit = Double(min(100, max(30, target))) }
-    touched = false
-  }
-
-  private func apply(enabled: Bool) {
-    let value = Int(limit)
-    send(["enabled": enabled, "limit": value], enabled ? "The car stops at \(value)%" : "The limit is off")
-  }
-
-  private func send(_ body: Row, _ words: String) {
-    working = true
-    Task { @MainActor in
-      defer { working = false }
-      do {
-        _ = try await session.request("charging.set", body)
-        Haptic.success()
-        session.toast(words, .success)
-        touched = false
-        done = body["limit"] != nil
-        working = false
-        try? await Task.sleep(for: .seconds(1.5))
-        done = false
-      } catch {
-        Haptic.error()
-        session.toast(error.localizedDescription, .error)
-        follow()
-      }
     }
   }
 }
@@ -360,9 +167,20 @@ private struct ScheduleCard: View {
       }
       .pickerStyle(.segmented)
       if daily {
-        time("From", "dailyStart")
-        time("Until", "dailyEnd")
+        DayTrack(start: minutes("dailyStart"), end: minutes("dailyEnd"))
+        HStack {
+          Image(systemName: "bolt.fill").foregroundStyle(Color.dElectric)
+          time("From", "dailyStart")
+          Spacer()
+          time("Until", "dailyEnd")
+          Image(systemName: "stop.fill").foregroundStyle(Color.dPurple)
+        }
+        .labelsHidden()
       } else {
+        if let window = onceWindow {
+          DayTrack(start: .constant(window.0), end: .constant(window.1), editable: false)
+            .allowsHitTesting(false)
+        }
         moment("Start", "onceStart")
         Toggle("End at a set time", isOn: Binding(
           get: { plan.flag("onceEndOn") },
@@ -379,8 +197,6 @@ private struct ScheduleCard: View {
       VStack(alignment: .leading, spacing: 2) {
         Text("Resume \(plan.int("margin"))% below the limit").monospacedDigit()
           .contentTransition(.numericText())
-        Text("Keeps the battery from topping up all the time").font(.caption)
-          .foregroundStyle(Color.dMuted)
       }
     }
     if !changed.isEmpty {
@@ -415,6 +231,31 @@ private struct ScheduleCard: View {
     let start = plan.str("onceStart")
     let end = plan.flag("onceEndOn") ? " to " + plan.str("onceEnd") : ""
     return start.isEmpty ? "Choose a start" : "Once, " + start + end
+  }
+
+  /// "HH:mm" as minutes of the day.
+  private func minutes(_ key: String) -> Binding<Int> {
+    Binding(
+      get: { Self.minute(plan.str(key)) ?? 0 },
+      set: { value in
+        let posix = Locale(identifier: "en_US_POSIX")
+        plan[key] = String(format: "%02d:%02d", locale: posix, value / 60, value % 60)
+      })
+  }
+
+  private static func minute(_ clock: String) -> Int? {
+    let parts = clock.suffix(5).split(separator: ":").compactMap { Int($0) }
+    return parts.count == 2 ? parts[0] * 60 + parts[1] : nil
+  }
+
+  /// A one-time window drawn on a day, when it is shorter than one.
+  private var onceWindow: (Int, Int)? {
+    guard plan.flag("onceEndOn"), let from = Words.date(plan.str("onceStart"), Self.moment),
+      let to = Words.date(plan.str("onceEnd"), Self.moment), to > from,
+      to.timeIntervalSince(from) < 86400, let a = Self.minute(plan.str("onceStart")),
+      let b = Self.minute(plan.str("onceEnd"))
+    else { return nil }
+    return (a, b)
   }
 
   private func text(_ key: String) -> Binding<String> {
@@ -561,18 +402,33 @@ private struct ChargeEvents: View {
     }
   }
 
+  /// What kind of event it was, from its own words.
+  private func look(_ row: Row) -> (String, Color) {
+    let text = row.str("text").lowercased()
+    func says(_ words: String...) -> Bool { words.contains { text.contains($0) } }
+    if !row.flag("ok") { return ("exclamationmark.triangle.fill", .dDanger) }
+    if says("held", "hold", "limit reached", "stopped at") { return ("hand.raised.fill", .dBlue) }
+    if says("pause") { return ("pause.fill", .dWarning) }
+    if says("schedule", "window") { return ("calendar.badge.clock", .dPurple) }
+    if says("unplug", "disconnect") { return ("powerplug", .dMuted) }
+    if says("full", "finish", "ended", "complete") { return ("battery.100percent", .dSuccess) }
+    if says("start", "resum", "charging") { return ("bolt.fill", .dElectric) }
+    if says("plug", "connect") { return ("powerplug.fill", .dBlue) }
+    return ("circle.fill", .dAccent)
+  }
+
   private func event(_ row: Row, last: Bool) -> some View {
-    let tint: Color = row.flag("ok") ? .dAccent : .dWarning
-    return HStack(alignment: .top, spacing: 12) {
+    let look = look(row)
+    return HStack(alignment: .top, spacing: 14) {
       VStack(spacing: 0) {
-        Circle().fill(tint).frame(width: 9, height: 9).padding(.top, 5)
-        if !last { Rectangle().fill(Color.dBorder.opacity(0.6)).frame(width: 1.5) }
+        IconBadge(symbol: look.0, tint: look.1, size: 34)
+        if !last { Rectangle().fill(look.1.opacity(0.3)).frame(width: 2) }
       }
       VStack(alignment: .leading, spacing: 2) {
-        Text(row.str("text")).font(.subheadline).foregroundStyle(Color.dText)
-        Text(Words.time(row.int("time"))).font(.caption).foregroundStyle(Color.dMuted)
+        Text(row.str("text")).font(.subheadline.weight(.medium)).foregroundStyle(Color.dText)
+        AgeText(date: Words.date(row.int("time"))).font(.caption).foregroundStyle(Color.dMuted)
       }
-      .padding(.bottom, last ? 0 : 14)
+      .padding(.top, 2).padding(.bottom, last ? 0 : 18)
       Spacer(minLength: 0)
     }
     .fixedSize(horizontal: false, vertical: true)
