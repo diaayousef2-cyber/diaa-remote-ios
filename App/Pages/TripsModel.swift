@@ -18,6 +18,8 @@ struct Trip: Identifiable {
   let parked: Bool
   let socStart: Double?
   let socEnd: Double?
+  /// x and y from 0 to 100, y down; empty when the car has no positions.
+  let outline: [Int]
 
   init(_ row: Row) {
     self.row = row
@@ -35,6 +37,8 @@ struct Trip: Identifiable {
     parked = row.flag("parked")
     socStart = row.num("socStart")
     socEnd = row.num("socEnd")
+    let line = row.ints("outline")
+    outline = OutlineShape.fits(line) ? line : []
   }
 
   /// kWh per 100 km, only where it says something.

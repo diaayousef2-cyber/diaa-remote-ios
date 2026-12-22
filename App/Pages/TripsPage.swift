@@ -65,24 +65,22 @@ private struct DrivesView: View {
   @Binding var open: Int?
   @State private var search = ""
 
-  private struct Day: Identifiable {
-    let id: Date
-    let trips: [Trip]
-  }
+  @State private var day: Date?
+  @State private var facts = TripFacts([])
 
-  private var days: [Day] {
-    let found = search.isEmpty
-      ? model.trips
-      : model.trips.filter { trip in
-        [trip.from, trip.to, trip.row.str("note")].contains { $0.localizedCaseInsensitiveContains(search) }
-      }
-    let groups = Dictionary(grouping: found) { Calendar.current.startOfDay(for: $0.start) }
-    return groups.map { Day(id: $0.key, trips: $0.value) }.sorted { $0.id > $1.id }
+  private func shown(_ day: TripFacts.Day) -> [Trip] {
+    guard !search.isEmpty else { return day.trips }
+    return day.trips.filter { trip in
+      [trip.from, trip.to, trip.row.str("note")].contains { $0.localizedCaseInsensitiveContains(search) }
+    }
   }
 
   var body: some View {
     PeriodBar(model: model)
+      .onAppear { facts = TripFacts(model.trips) }
+      .onChange(of: model.trips.map(\.id)) { _, _ in facts = TripFacts(model.trips) }
       .task(id: "\(model.period.rawValue) \(model.anchor.timeIntervalSince1970) \(session.online)") {
+        day = nil
         await model.load(session)
         if model.range.isEmpty { await model.loadRange(session) }
       }
@@ -100,17 +98,16 @@ private struct DrivesView: View {
         SkeletonRows(count: 5)
       }
     } else {
-      if !model.totals.isEmpty { TotalsView(totals: model.totals) }
-      if !model.range.isEmpty { RangeCard(range: model.range) }
+      if !model.totals.isEmpty { PeriodHero(totals: model.totals, facts: facts, partial: model.canGoOn) }
+      DriveCalendar(
+        facts: facts, period: model.period, anchor: model.anchor, partial: model.canGoOn, day: $day)
       TripCharts(trips: model.trips, partial: model.canGoOn) { open = $0 }
+      if !model.range.isEmpty { RangeCard(range: model.range) }
       SearchField(prompt: "Search the loaded drives", text: $search)
-      ForEach(days) { day in
-        dayHeader(day.id, day.trips)
-        ForEach(day.trips) { trip in
-          Button { open = trip.id } label: { TripRow(trip: trip, detail: model.details[trip.id]) }
-            .buttonStyle(PressableStyle(scale: 0.98))
-            .disabled(trip.id <= 0)
-        }
+      ForEach(facts.days.filter { day == nil || $0.id == day }) { group in
+        let trips = shown(group)
+        if !trips.isEmpty { DayHeader(day: group) }
+        ForEach(trips) { trip in entry(trip) }
       }
       if model.canGoOn {
         MoreRows(state: model.moreState) { Task { await model.more(session) } }.id(model.trips.count)
@@ -118,16 +115,16 @@ private struct DrivesView: View {
     }
   }
 
-  private func dayHeader(_ day: Date, _ trips: [Trip]) -> some View {
-    let km = trips.compactMap { $0.parked ? nil : $0.km }.reduce(0, +)
-    return HStack {
-      Text(day.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)))
-      Spacer()
-      if km > 0 { Text(Words.number(km) + " km").monospacedDigit() }
+  @ViewBuilder private func entry(_ trip: Trip) -> some View {
+    Button { open = trip.id } label: {
+      if trip.parked {
+        ParkedLine(trip: trip)
+      } else {
+        TripCard(trip: trip, facts: facts, detail: model.details[trip.id])
+      }
     }
-    .font(.subheadline.weight(.semibold)).foregroundStyle(Color.dMuted)
-    .padding(.top, 8).padding(.horizontal, 4)
-    .accessibilityAddTraits(.isHeader)
+    .buttonStyle(PressableStyle(scale: 0.98))
+    .disabled(trip.id <= 0)
   }
 }
 
@@ -177,35 +174,14 @@ private struct PeriodBar: View {
   }
 }
 
-private struct TotalsView: View {
-  let totals: Row
-
-  var body: some View {
-    let km = totals.num("km") ?? 0
-    let kwh = totals.num("kwh")
-    let fuel = totals.num("fuel") ?? 0
-    LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 12)], spacing: 12) {
-      MetricTile("Distance", value: Words.number(km, 0), unit: "km", systemImage: "road.lanes")
-      MetricTile("Drives", value: String(totals.int("drives")), systemImage: "car.side", tint: .dBlue)
-      MetricTile(
-        "On the road", value: Words.duration(totals.int("duration")), systemImage: "clock", tint: .dPurple)
-      MetricTile("Energy", value: Words.number(kwh), unit: "kWh", systemImage: "bolt", tint: .dSuccess)
-      if let kwh, km >= 1 {
-        MetricTile(
-          "Average", value: Words.number(kwh / km * 100), unit: "kWh/100 km", systemImage: "leaf",
-          tint: .dSuccess)
-      }
-      if fuel > 0 {
-        MetricTile("Fuel", value: Words.number(fuel), unit: "L", systemImage: "fuelpump", tint: .dWarning)
-      }
-    }
-  }
-}
-
 private struct LiveTripCard: View {
   let trip: Trip
   var body: some View {
     HStack(spacing: 14) {
+      if OutlineShape.fits(trip.outline) {
+        OutlineView(points: trip.outline, tint: .dSuccess).frame(width: 72, height: 72)
+          .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+      }
       StatusDot(color: .dSuccess, pulsing: true, size: 10)
       VStack(alignment: .leading, spacing: 3) {
         Text("On the road now").font(.headline)
@@ -391,75 +367,6 @@ private struct TripCharts: View {
     .frame(height: 170)
   }
 }
-
-// MARK: - Rows
-
-private struct TripRow: View {
-  let trip: Trip
-  let detail: TripDetail?
-
-  var body: some View {
-    HStack(spacing: 14) {
-      mark
-      VStack(alignment: .leading, spacing: 5) {
-        Text(trip.title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.dText)
-          .lineLimit(2).multilineTextAlignment(.leading)
-        Text(when).font(.caption).foregroundStyle(Color.dMuted)
-        facts
-      }
-      Spacer(minLength: 0)
-      if trip.id > 0 {
-        Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Color.dBorder)
-          .accessibilityHidden(true)
-      }
-    }
-    .padding(14)
-    .cardSurface()
-    .accessibilityElement(children: .combine)
-  }
-
-  private var when: String {
-    trip.start.formatted(date: .omitted, time: .shortened) + " · " + Words.duration(trip.duration)
-  }
-
-  @ViewBuilder private var mark: some View {
-    let tint: Color = trip.parked ? .dMuted : .dAccent
-    ZStack {
-      RoundedRectangle(cornerRadius: 14, style: .continuous).fill(tint.opacity(0.12))
-      if let route = detail?.route {
-        RouteShape(segments: route.segments).stroke(
-          tint, style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round)
-        )
-        .padding(9)
-      } else {
-        Image(systemName: trip.parked ? "parkingsign" : "car.side.fill").foregroundStyle(tint)
-      }
-    }
-    .frame(width: 54, height: 54)
-    .accessibilityHidden(true)
-  }
-
-  private var facts: some View {
-    FlowLayout(spacing: 10) {
-      if !trip.parked { fact(Words.number(trip.km) + " km", "road.lanes") }
-      if let kwh = trip.kwh { fact(Words.number(kwh) + " kWh", "bolt") }
-      if let fuel = trip.fuel, fuel > 0 { fact(Words.number(fuel) + " L", "fuelpump") }
-      if trip.cost != nil { fact(Words.money(trip.cost, trip.currency), "creditcard") }
-      if let a = trip.socStart, let b = trip.socEnd {
-        fact(Words.number(a, 0) + " → " + Words.number(b, 0) + "%", "battery.75percent")
-      }
-    }
-  }
-
-  private func fact(_ text: String, _ symbol: String) -> some View {
-    HStack(spacing: 4) {
-      Image(systemName: symbol).imageScale(.small).accessibilityHidden(true)
-      Text(text).monospacedDigit()
-    }
-    .font(.caption).foregroundStyle(Color.dMuted)
-  }
-}
-
 
 /// The outline of a drive, north up.
 struct RouteShape: Shape {

@@ -64,6 +64,8 @@ struct TripDetailPage: View {
       .font(.subheadline.weight(.medium)).monospacedDigit()
       if let a = trip.socStart, let b = trip.socEnd { SocBar(from: a, to: b) }
     }
+    if !trip.parked { MotionCard(detail: detail) }
+    CompareCard(trip: trip, facts: TripFacts(model.trips))
     tiles(detail)
     NoteCard(id: id, detail: detail, model: model)
   }
@@ -75,23 +77,6 @@ struct TripDetailPage: View {
         MetricTile("Distance", value: Words.number(trip.km), unit: "km", systemImage: "road.lanes")
       }
       MetricTile("Duration", value: Words.duration(trip.duration), systemImage: "clock", tint: .dPurple)
-      if detail.moving > 0 {
-        MetricTile("Moving", value: Words.duration(detail.moving), systemImage: "car.side", tint: .dBlue)
-      }
-      if detail.stopped > 0 {
-        MetricTile(
-          "Stopped", value: Words.duration(detail.stopped), systemImage: "pause.circle", tint: .dMuted)
-      }
-      if let km = trip.km, detail.moving > 60000, !trip.parked {
-        MetricTile(
-          "Average", value: Words.number(km / (Double(detail.moving) / 3_600_000), 0), unit: "km/h",
-          systemImage: "gauge.with.dots.needle.50percent", tint: .dBlue)
-      }
-      if let top = detail.maxSpeed {
-        MetricTile(
-          "Top speed", value: Words.number(top, 0), unit: "km/h",
-          systemImage: "gauge.with.dots.needle.100percent", tint: .dDanger)
-      }
       if let kwh = trip.kwh {
         MetricTile("Energy", value: Words.number(kwh, 2), unit: "kWh", systemImage: "bolt", tint: .dSuccess)
       }
@@ -114,6 +99,65 @@ struct TripDetailPage: View {
           "Descent", value: Words.number(descent, 0), unit: "m", systemImage: "arrow.down.right", tint: .dBlue)
       }
     }
+  }
+}
+
+/// How the time went and how fast it was.
+private struct MotionCard: View {
+  let detail: TripDetail
+
+  private var mean: Double? {
+    guard let km = detail.trip.km, detail.moving > 60000 else { return nil }
+    return km / (Double(detail.moving) / 3_600_000)
+  }
+
+  var body: some View {
+    let whole = detail.moving + detail.stopped
+    if whole > 0 || detail.maxSpeed != nil {
+      Card {
+        if mean != nil || detail.maxSpeed != nil {
+          HStack(spacing: 12) {
+            if let mean { gauge(mean, "Average", .dBlue) }
+            if let top = detail.maxSpeed { gauge(top, "Top speed", .dDanger) }
+          }
+        }
+        if whole > 0 { split(Double(detail.moving) / Double(whole)) }
+      }
+    }
+  }
+
+  private func gauge(_ speed: Double, _ name: String, _ tint: Color) -> some View {
+    VStack(spacing: 2) {
+      Meter(fraction: min(1, speed / 180), text: Words.number(speed, 0), unit: "km/h", tint: tint)
+        .frame(height: 118)
+      Text(name).font(.caption.weight(.semibold)).foregroundStyle(Color.dMuted)
+    }
+    .frame(maxWidth: .infinity)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(name)
+    .accessibilityValue(Words.number(speed, 0) + " kilometres an hour")
+  }
+
+  private func split(_ part: Double) -> some View {
+    VStack(spacing: 7) {
+      GeometryReader { proxy in
+        HStack(spacing: 3) {
+          Capsule().fill(Color.dBlue).frame(width: max(4, (proxy.size.width - 3) * part))
+          Capsule().fill(Color.dAmber)
+        }
+      }
+      .frame(height: 10)
+      HStack {
+        Label(Words.duration(detail.moving), systemImage: "car.side.fill").foregroundStyle(Color.dBlue)
+        Spacer()
+        Label(Words.duration(detail.stopped), systemImage: "pause.circle.fill")
+          .foregroundStyle(Color.dAmber)
+      }
+      .font(.caption.weight(.semibold)).monospacedDigit()
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(
+      "Moving \(Words.duration(detail.moving)), stopped \(Words.duration(detail.stopped))")
   }
 }
 
