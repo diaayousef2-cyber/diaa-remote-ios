@@ -165,6 +165,26 @@ final class Router {
   }
 }
 
+#if DEBUG
+  /// "-show <what>" opens a state a screenshot could not reach by a page alone.
+  enum Demo {
+    static let show: String = {
+      let arguments = ProcessInfo.processInfo.arguments
+      guard let at = arguments.firstIndex(of: "-show"), arguments.indices.contains(at + 1) else { return "" }
+      return arguments[at + 1]
+    }()
+    static func scroll(_ proxy: ScrollViewProxy, _ sections: [PanelSection]) async {
+      guard let name = after("scroll"), let section = sections.first(where: { $0.name == name }) else { return }
+      try? await Task.sleep(for: .seconds(1))
+      proxy.scrollTo(section.id, anchor: .top)
+    }
+    /// What follows "<word>:".
+    static func after(_ word: String) -> String? {
+      show.hasPrefix(word + ":") ? String(show.dropFirst(word.count + 1)) : nil
+    }
+  }
+#endif
+
 // MARK: - Root
 
 struct RootView: View {
@@ -274,11 +294,20 @@ struct PageView: View {
 
   var body: some View {
     // Another car has other items: its pages begin anew.
-    content
+    shown
       .id(session.car?.id ?? "")
       .toolbar {
         ToolbarItem(placement: root ? .topBarLeading : .topBarTrailing) { ConnectionPill() }
       }
+      .navigationBarTitleDisplayMode(.inline)
+  }
+
+  @ViewBuilder private var shown: some View {
+    #if DEBUG
+      content.defaultScrollAnchor(Demo.show == "bottom" ? .bottom : nil)
+    #else
+      content
+    #endif
   }
 
   @ViewBuilder private var content: some View {

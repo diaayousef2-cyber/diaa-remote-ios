@@ -6,6 +6,8 @@ struct StatusPage: View {
   @State private var folded: Set<Int> = []
   @State private var width: CGFloat = 0
   @State private var detail: PanelItem?
+  @State private var spotted = Spotted()
+  @State private var current: Int?
   @Namespace private var zoom
 
   private var panel: Panel { session.status }
@@ -24,10 +26,14 @@ struct StatusPage: View {
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .padding(Metrics.margin)
+        .animation(.dSmooth, value: panel.sections.map { $0.items.map(\.id) })
       }
+      #if DEBUG
+        .task { await Demo.scroll(proxy, panel.sections) }
+      #endif
       .safeAreaInset(edge: .top, spacing: 0) {
         if panel.sections.count > 1 {
-          JumpBar(sections: panel.sections, current: nil) { id in
+          JumpBar(sections: panel.sections, current: current) { id in
             folded.remove(id)
             withAnimation(.dSmooth) { proxy.scrollTo(id, anchor: .top) }
           }
@@ -38,8 +44,20 @@ struct StatusPage: View {
     .navigationTitle("Status")
     .navigationBarTitleDisplayMode(.inline)
     .sheet(item: $detail) { item in
-      StatusDetail(item: item, panel: panel).zoomed(from: item.id, in: zoom)
+      StatusDetail(id: item.id, panel: panel).zoomed(from: item.id, in: zoom)
     }
+    #if DEBUG
+      .task {
+        guard let art = Demo.after("detail") else { return }
+        try? await Task.sleep(for: .seconds(1))
+        detail = panel.item(art: art) ?? panel.item(named: art)
+      }
+    #endif
+  }
+
+  private func note(_ section: Int, _ shown: Bool) {
+    let first: Int? = spotted.note(section, shown, among: panel.sections)
+    if first != current { current = first }
   }
 
   @ViewBuilder private func part(_ section: PanelSection, columns: Int) -> some View {
@@ -53,6 +71,8 @@ struct StatusPage: View {
     if open && width > 0 {
       ForEach(StatusRow.pack(section, columns: columns)) { row in
         StatusRowView(row: row, columns: columns, width: width, panel: panel, zoom: zoom) { detail = $0 }
+          .onAppear { note(section.id, true) }
+          .onDisappear { note(section.id, false) }
       }
       .transition(.opacity)
     }
@@ -245,7 +265,22 @@ private final class Recorder {
   }
 }
 
+/// All readings of one item. It closes by itself when the item is removed on the car.
 struct StatusDetail: View {
+  let id: Int
+  let panel: Panel
+  @Environment(\.dismiss) private var dismiss
+
+  var body: some View {
+    let item: PanelItem? = panel.items[id]
+    Group {
+      if let item { DetailSheet(item: item, panel: panel) }
+    }
+    .onChange(of: item == nil) { _, gone in if gone { dismiss() } }
+  }
+}
+
+private struct DetailSheet: View {
   let item: PanelItem
   let panel: Panel
   @Environment(\.dismiss) private var dismiss

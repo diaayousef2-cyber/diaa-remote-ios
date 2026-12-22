@@ -169,24 +169,14 @@ struct ChipPicker<Value: Hashable>: View {
   var body: some View {
     ScrollView(.horizontal, showsIndicators: false) {
       HStack(spacing: 8) {
-        ForEach(options, id: \.value) { option in chip(option.value, option.title) }
+        ForEach(options, id: \.value) { option in
+          Chip(title: option.title, on: option.value == selection) {
+            withAnimation(.dSnappy) { selection = option.value }
+          }
+        }
       }
     }
     .scrollClipDisabled()
-  }
-
-  private func chip(_ value: Value, _ title: String) -> some View {
-    let on = value == selection
-    return Button {
-      Haptic.select()
-      withAnimation(.dSnappy) { selection = value }
-    } label: {
-      Text(title).font(.footnote.weight(.semibold)).foregroundStyle(on ? Color.dOnAccent : Color.dText)
-        .padding(.horizontal, 14).padding(.vertical, 9)
-        .background(Capsule().fill(on ? Color.dAccent : Color.dSurfaceAlt))
-    }
-    .buttonStyle(PressableStyle(haptic: false))
-    .accessibilityAddTraits(on ? .isSelected : [])
   }
 }
 

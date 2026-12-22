@@ -21,8 +21,12 @@
       "paused": false, "car": "on", "enabled": true, "target": 80, "limitStopped": false, "scheduled": false, "power": 6.8,
       "fullHours": 1, "fullMinutes": 40,
     ]
+    /// Seconds until the owner "edits" both panels on the car, once.
+    var editing: Double?
     private var beating = false
     private var step = 0.0
+    /// It does not drive about.
+    private var still = false
 
     init(folder: String?) {
       for center in Center.allCases {
@@ -39,7 +43,10 @@
     static func session(timers: Timers) -> Session {
       let arguments = CommandLine.arguments
       let car = DemoCar(folder: ProcessInfo.processInfo.environment["DIAA_DEMO_DIR"])
-      let session = Session(car.services(timers: timers, wifi: !arguments.contains("-ble")))
+      if arguments.contains("-busy") { car.disturb() }
+      if arguments.contains("-edit") { car.editing = 5 }
+      let session = Session(
+        car.services(timers: timers, wifi: !arguments.contains("-ble"), paired: !arguments.contains("-new")))
       return session
     }
 
@@ -180,6 +187,10 @@
     private func watch(_ row: Row, _ peer: Peer) {
       let center = row.str("center")
       guard let panel = panels[center] else { return peer.write(["type": "error", "re": row["id"] ?? 0, "code": "failed", "message": "No panel"], false) }
+      if let after = editing {
+        editing = nil
+        later(after) { [weak self] in self?.edit() }
+      }
       let known = Set(panel.obj("catalog").rows("items").map { $0.int("id") })
       let items = (row["items"] == nil ? known : Set(row.ints("items"))).intersection(known)
       peer.shown[center] = items
@@ -199,6 +210,53 @@
         peer.write(["type": "values", "values": rest[start..<min(start + 24, rest.count)].map { whole($0, peer) }], true)
       }
       if center == "status", !items.isEmpty { run() }
+    }
+
+    /// What an owner does in the car's editor: in both panels one item goes, one comes, one gets another
+    /// name and one moves to the front of its section. The phones are told, as the car does.
+    func edit() {
+      for (center, gone, named, fresh) in [
+        ("control", "Auto climate", ("Fan", "Cabin fan"), ["id": 900, "name": "Seat massage", "kind": "button", "states": [["name": "Off", "value": 0, "icon": "power"] as Row, ["name": "On", "value": 1, "icon": "fan", "lit": true] as Row]] as Row),
+        ("status", "Fuel", ("Power", "Motor power"), ["id": 901, "name": "Cabin noise", "kind": "gauge", "icon": "gauge", "min": 0, "max": 100, "unit": "dB"] as Row),
+      ] {
+        guard var panel = panels[center] else { continue }
+        var catalog = panel.obj("catalog")
+        var items = catalog.rows("items"), groups = catalog.rows("groups")
+        guard !groups.isEmpty, let lost = items.first(where: { $0.str("name") == gone })?.int("id") else { continue }
+        items.removeAll { $0.int("id") == lost }
+        for i in items.indices where items[i].str("name") == named.0 { items[i]["name"] = named.1 }
+        items.append(fresh)
+        var first = groups[0].ints("items").filter { $0 != lost }
+        if first.count > 3 { first.insert(first.remove(at: 3), at: 0) }
+        first.insert(fresh.int("id"), at: min(1, first.count))
+        groups[0]["items"] = first
+        catalog["items"] = items
+        catalog["groups"] = groups
+        panel["catalog"] = catalog
+        panel["hash"] = panel.str("hash") + "+"
+        panels[center] = panel
+        readings[lost] = nil
+        readings[fresh.int("id")] = ["id": fresh.int("id"), center == "control" ? "s" : "v": center == "control" ? 1 : 42]
+        say(["type": "panel.changed", "center": center])
+      }
+    }
+
+    /// A car that wants attention: open, unlocked, signalling, parked at the charger.
+    func disturb() {
+      let live: [String: Row] = [
+        "car": ["door_fl": 1, "door_rr": 1, "trunk": 1, "lock": 1, "win_fr": 60, "win_rl": 100, "hood": 1],
+        "lights": ["high": 1, "turn": 6, "fog": 1], "tyres": ["p_rr": 178, "p_fl": 214], "belts": ["driver": 0, "rl": 1],
+        "battery": ["level": 12, "range": 18, "charging": 1, "hours": 3, "minutes": 25], "gear": ["gear": 1], "energy_flow": ["state": 11],
+        "parking": ["fl": 60, "flm": 28, "frm": 31, "fr": 90, "rl": 120], "seats": ["heat_d": 3, "vent_d": 1, "heat_p": 2, "vent_p": 1, "wheel": 2],
+        "air": ["inside": 52, "outside": 140], "speed": ["speed": 0],
+      ]
+      for item in panels["status"]?.obj("catalog").rows("items") ?? [] {
+        guard let parts = live[item.str("art")] else { continue }
+        var row = readings[item.int("id")] ?? [:]
+        row["live"] = row.obj("live").merging(parts) { $1 }
+        readings[item.int("id")] = row
+      }
+      still = true
     }
 
     private func whole(_ id: Int, _ peer: Peer) -> Row {
@@ -276,7 +334,7 @@
       let looking = peers.contains { $0.shown["status"]?.isEmpty == false }, charging = peers.contains { $0.charging }
       guard looking || charging else { return }
       step += 1
-      if looking {
+      if looking && !still {
         let speed = (62 + 24 * sin(step / 7)).rounded(), pull = cos(step / 7)
         for item in panels["status"]?.obj("catalog").rows("items") ?? [] {
           switch item.str("art") {

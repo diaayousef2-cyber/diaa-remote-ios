@@ -23,6 +23,14 @@ func demoTests() {
     let refused = session.controls.items.values.first { $0.name == "Hill descent" }!
     session.press(refused)
     check(wait { refused.failure != nil } && refused.state == 0)
+    // An edit on the car comes by itself; what stayed keeps its view model.
+    let kept = session.controls.items[2]!
+    car.queue.async { car.edit() }
+    check(wait { session.controls.items[900] != nil && session.status.items[901] != nil })
+    check(session.controls.items[3] == nil && session.controls.items[2] === kept)
+    equal(session.controls.sections[0].items[1].name, "Seat massage")
+    session.controls.appear(900, for: "t")
+    check(wait { session.controls.items[900]?.current == true && session.controls.items[900]?.state == 1 })
     session.charge.watch(true, for: "t")
     check(wait { session.charge.history.count > 2 })
     check(wait { session.place != nil })

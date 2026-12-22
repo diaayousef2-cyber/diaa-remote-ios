@@ -169,6 +169,7 @@ private struct TileTitle: View {
       if !item.hideName {
         Text(item.name).font(.subheadline.weight(.semibold)).foregroundStyle(Color.dText)
           .lineLimit(2).minimumScaleFactor(0.8)
+          .contentTransition(.opacity).animation(.dSmooth, value: item.name)
       }
       if !detail.isEmpty {
         Text(detail).font(.footnote.weight(.medium).monospacedDigit())

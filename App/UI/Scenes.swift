@@ -45,6 +45,9 @@ struct ScenesPage: View {
       }
     }
     .sheet(item: $editing) { scene in SceneEditor(scene: scene) }
+    #if DEBUG
+      .onAppear { if Demo.show == "editor" { editing = store.scenes.dropFirst().first } }
+    #endif
   }
 }
 
@@ -186,7 +189,7 @@ private struct SceneEditor: View {
         }
         Section {
           ForEach($scene.steps) { $step in
-            StepRow(step: $step, item: panel.items[step.control], panel: panel)
+            StepRow(step: $step, item: panel.item(for: step), panel: panel)
           }
           .onMove { scene.steps.move(fromOffsets: $0, toOffset: $1) }
           .onDelete { scene.steps.remove(atOffsets: $0) }
@@ -282,7 +285,7 @@ private struct StepRow: View {
         Image(systemName: "questionmark.circle").foregroundStyle(Color.dWarning)
         Text(step.name).foregroundStyle(Color.dText)
         Spacer(minLength: 6)
-        Text("Not in this car").font(.footnote).foregroundStyle(Color.dMuted)
+        Text("No longer on the car").font(.footnote).foregroundStyle(Color.dMuted)
       }
     }
   }

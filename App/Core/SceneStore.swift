@@ -77,7 +77,7 @@ struct Scene: Codable, Identifiable, Equatable {
     defer { running = nil }
     for (index, step) in scene.steps.enumerated() {
       progress = index
-      guard let item = find(step, session.controls) else {
+      guard let item = session.controls.item(for: step) else {
         return session.toast("\(scene.name): \(step.name) is no longer on the car", .error)
       }
       do {
@@ -101,8 +101,12 @@ struct Scene: Codable, Identifiable, Equatable {
     session.toast("\(scene.name) is done", .success)
   }
 
-  private func find(_ step: SceneStep, _ panel: Panel) -> PanelItem? {
-    if let item = panel.items[step.control], item.name == step.name { return item }
-    return panel.item(named: step.name) ?? panel.items[step.control]
+}
+
+extension Panel {
+  /// The control a step means, also after the car's panel was rebuilt; nil when it is gone.
+  func item(for step: SceneStep) -> PanelItem? {
+    if let item = items[step.control], item.name == step.name { return item }
+    return item(named: step.name) ?? items[step.control]
   }
 }

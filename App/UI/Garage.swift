@@ -45,6 +45,11 @@ struct GaragePage: View {
       session.discover(false)
     }
     .onChange(of: searching, initial: true) { _, now in session.discover(now) }
+    #if DEBUG
+      .onChange(of: fresh) { _, now in
+        if Demo.show.hasPrefix("pair"), let car = now.first, session.pairing == nil { session.connect(car) }
+      }
+    #endif
   }
 
   @ViewBuilder private var lists: some View {
@@ -417,6 +422,9 @@ private struct PairingView: View {
       Button("Cancel") { session.cancelPairing() }.buttonStyle(PillButtonStyle(tint: .dMuted))
     }
     .onChange(of: prompt.fingerprint) { _, _ in matched = false }
+    #if DEBUG
+      .onAppear { if Demo.show == "pair:code" { matched = true } }
+    #endif
   }
 }
 

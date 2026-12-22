@@ -42,7 +42,12 @@ struct ControlsPage: View {
           if search.isEmpty { everything } else { results }
         }
         .padding(Metrics.margin)
+        // An edit on the car, a pin or a search moves the tiles; it never jumps.
+        .animation(.dSmooth, value: sections.map { $0.items.map(\.id) })
       }
+      #if DEBUG
+        .task { await Demo.scroll(proxy, panel.sections) }
+      #endif
       .safeAreaInset(edge: .top, spacing: 0) {
         if search.isEmpty && sections.count > 1 {
           JumpBar(sections: sections, current: current) { id in
@@ -62,6 +67,12 @@ struct ControlsPage: View {
       }
     }
     .sheet(isPresented: $sorting) { FavoritesSheet() }
+    #if DEBUG
+      .onAppear {
+        if Demo.show == "favorites" { sorting = true }
+        if let words = Demo.after("search") { search = words }
+      }
+    #endif
   }
 
   @ViewBuilder private var everything: some View {
@@ -79,8 +90,7 @@ struct ControlsPage: View {
         .id(section.id)
         if open {
           TileGrid(items: section.items, panel: panel, owner: "controls.\(section.id)") { shown in
-            spotted.count[section.id, default: 0] += shown ? 1 : -1
-            let first: Int? = sections.first { (spotted.count[$0.id] ?? 0) > 0 }?.id
+            let first: Int? = spotted.note(section.id, shown, among: sections)
             if first != current { current = first }
           }
           .transition(.opacity)
@@ -100,8 +110,14 @@ struct ControlsPage: View {
 }
 
 /// Tiles on screen per section; kept outside the view so that scrolling redraws nothing.
-private final class Spotted {
-  var count: [Int: Int] = [:]
+final class Spotted {
+  private var count: [Int: Int] = [:]
+
+  /// The first of these sections that has something on screen, after one more or one less.
+  func note(_ section: Int, _ shown: Bool, among sections: [PanelSection]) -> Int? {
+    count[section, default: 0] += shown ? 1 : -1
+    return sections.first { (count[$0.id] ?? 0) > 0 }?.id
+  }
 }
 
 private struct TileGrid: View {
@@ -207,7 +223,6 @@ struct JumpBar: View {
   let sections: [PanelSection]
   let current: Int?
   let go: (Int) -> Void
-  @Namespace private var space
 
   var body: some View {
     ScrollViewReader { proxy in
@@ -226,26 +241,7 @@ struct JumpBar: View {
   }
 
   private func chip(_ section: PanelSection) -> some View {
-    let on: Bool = section.id == current
-    return Button {
-      go(section.id)
-    } label: {
-      Text(section.name.isEmpty ? "All" : section.name)
-        .font(.footnote.weight(.semibold))
-        .foregroundStyle(on ? Color.dOnAccent : Color.dMuted)
-        .padding(.horizontal, 13).padding(.vertical, 8)
-        .background {
-          if on {
-            Capsule().fill(Color.dAccent).matchedGeometryEffect(id: "chip", in: space)
-          } else {
-            Capsule().fill(Color.dSurfaceAlt.opacity(0.7))
-          }
-        }
-        .contentShape(Capsule())
-    }
-    .buttonStyle(PressableStyle())
-    .animation(.dSnappy, value: on)
-    .accessibilityAddTraits(on ? .isSelected : [])
+    Chip(title: section.name.isEmpty ? "All" : section.name, on: section.id == current) { go(section.id) }
   }
 }
 

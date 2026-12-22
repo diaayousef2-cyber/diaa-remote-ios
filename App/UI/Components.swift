@@ -510,6 +510,30 @@ extension View {
   func needsWiFi(_ session: Session) -> some View { modifier(NeedsWiFi(session: session)) }
 }
 
+/// One of several choices in a row: the same chip in jump bars, filters and pickers.
+struct Chip: View {
+  let title: String
+  let on: Bool
+  let action: () -> Void
+
+  var body: some View {
+    Button {
+      Haptic.select()
+      action()
+    } label: {
+      Text(title)
+        .font(.footnote.weight(.semibold))
+        .foregroundStyle(on ? Color.dOnAccent : Color.dText)
+        .padding(.horizontal, 14).padding(.vertical, 9)
+        .background(Capsule().fill(on ? Color.dAccent : Color.dSurfaceAlt))
+        .contentShape(Capsule())
+    }
+    .buttonStyle(PressableStyle(haptic: false))
+    .animation(.dSnappy, value: on)
+    .accessibilityAddTraits(on ? .isSelected : [])
+  }
+}
+
 /// Wraps its children like words (chips).
 struct FlowLayout: Layout {
   var spacing: CGFloat = 8
