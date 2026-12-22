@@ -413,10 +413,7 @@ private struct PairingView: View {
         }
         .transition(.opacity)
       } else if prompt.needsCode {
-        CodeCard { code in
-          if prompt.fingerprint != nil { session.trustFingerprint() }
-          session.pair(code: code)
-        }
+        CodeCard { code in session.pair(code: code) }
         .transition(.move(edge: .trailing).combined(with: .opacity))
       }
       Button("Cancel") { session.cancelPairing() }.buttonStyle(PillButtonStyle(tint: .dMuted))

@@ -77,7 +77,7 @@ final class Player: VideoSink {
       return nil
     }
     var image: CGImage?
-    buffer.withUnsafeBuffer { _ = VTCreateCGImageFromCVPixelBuffer($0, options: nil, imageOut: &image) }
+    VTCreateCGImageFromCVPixelBuffer(buffer, options: nil, imageOut: &image)
     return image.map { UIImage(cgImage: $0) }
   }
 
