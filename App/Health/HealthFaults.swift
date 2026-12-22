@@ -396,6 +396,9 @@ private struct MomentCard: View {
     .animation(.dSmooth, value: moment)
     // Read before, it is at hand: nothing is asked of the car.
     .task(id: code.moment) { if code.moment != "unread" { health.readMoment(code) } }
+    #if DEBUG
+      .task { if Demo.show.contains("+read") { health.readMoment(code) } }
+    #endif
   }
 
   private var waiting: some View {

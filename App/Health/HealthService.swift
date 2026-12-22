@@ -47,7 +47,7 @@ private struct CountdownCard: View {
 
   private func due(_ n: Int, _ one: String, _ many: String, _ symbol: String, _ tint: Color) -> some View {
     VStack(alignment: .leading, spacing: 4) {
-      Image(systemName: symbol).font(.title3).foregroundStyle(tint).accessibilityHidden(true)
+      Image(systemName: symbol).font(.title3).foregroundStyle(tint).frame(height: 26).accessibilityHidden(true)
       RollingText(text: abs(n).formatted(), size: 38, color: n < 0 ? .dWarning : .dText)
       Text((n == 1 ? one : many) + (n < 0 ? " overdue" : " left")).font(.subheadline).foregroundStyle(Color.dMuted)
     }
@@ -68,7 +68,7 @@ private struct WarningsCard: View {
         Banner(
           text: warnings == 0 ? "No warnings" : Health.count(warnings, "warning is shown", "warnings are shown"),
           symbol: warnings == 0 ? "checkmark.circle.fill" : "exclamationmark.triangle.fill", tint: warnings == 0 ? .dSuccess : .dWarning)
-        if warnings > 0 { Text("The car tells only how many. Which ones stands on the driver's display.").font(.caption).foregroundStyle(Color.dMuted) }
+        if warnings > 0 { Text("The car tells only how many. The driver's display says which.").font(.caption).foregroundStyle(Color.dMuted) }
       } else {
         InfoNote(text: "The car does not say how many warnings it shows.", symbol: "nosign")
       }
@@ -145,7 +145,7 @@ private struct CurveView: View {
         }
         .font(.caption2.weight(.medium)).foregroundStyle(Color.dMuted)
         Text(words).font(.subheadline.weight(.medium)).monospacedDigit().foregroundStyle(Color.dText)
-        Tiles(minimum: 100, spacing: 12) {
+        Tiles(minimum: 128, spacing: 12) {
           HealthFigure(label: "Average, dashed", value: Health.number(curve.average, 1), unit: curve.unit)
           HealthFigure(label: "Highest", value: Health.number(curve.max, 1))
           HealthFigure(label: "Lowest", value: Health.number(curve.min, 1))

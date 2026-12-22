@@ -131,6 +131,13 @@ struct UnitsPage: View {
       }
     }
     .sheet(item: $unit) { UnitSheet(unit: $0) }
+    #if DEBUG
+      .task {
+        guard Demo.show.contains("+unit") else { return }
+        try? await Task.sleep(for: .seconds(1))
+        unit = units.units.max { $0.state < $1.state }
+      }
+    #endif
   }
 
   private func reading(_ units: HealthUnits) -> some View {

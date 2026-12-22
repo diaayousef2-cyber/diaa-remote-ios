@@ -35,7 +35,8 @@ live-full-viewonly|dark|live|full|viewonly
 health-dark|dark|health||
 health-light|light|health||
 health-faults|light|health|health:faults|
-health-faults-code|dark|health|health:faults+code|wait3
+health-faults-code|light|health|health:faults+code+read|wait4
+health-faults-raw|dark|health|health:faults+raw+read|wait4
 health-units|dark|health|health:units|
 health-battery|dark|health|health:battery|
 health-battery-bottom|light|health|health:battery+bottom|
@@ -45,3 +46,7 @@ health-engine-bottom|light|health|health:engine+bottom|
 health-consumption|dark|health|health:consumption|
 health-headunit|light|health|health:headUnit|
 ble-health|light|health||ble
+health-wide|light|health||wide
+health-faults-wide|dark|health|health:faults|wide
+health-battery-wide|light|health|health:battery|wide
+health-engine-wide|dark|health|health:engine|wide

@@ -194,6 +194,12 @@ private func watching() {
   health.hide(first)
   world.timers.pass(1)
   equal(link.all("health.watch").count, 4)
+  // Also leaving is said again when the car had no time for it.
+  answer(link, "health.watch", ["code": "rate_limited", "message": "Slowly"])
+  world.timers.pass(2)
+  equal(link.all("health.watch").count, 5)
+  equal((link.last("health.watch")["sections"] as? [Any])?.count, 0)
+  answer(link, "health.watch", ["watching": [String]()])
   // Refused for haste: again by itself, and with words when it does not help.
   health.show([.tyres], for: first)
   for _ in 0..<4 {

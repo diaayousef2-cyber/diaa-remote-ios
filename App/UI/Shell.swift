@@ -310,11 +310,12 @@ struct TabShell: View {
 struct SplitShell: View {
   @Environment(Router.self) private var router
   @Environment(Session.self) private var session
+  @State private var columns = NavigationSplitViewVisibility.automatic
 
   var body: some View {
     let selection = Binding<Page?>(
       get: { router.selected }, set: { page in if let page { router.selected = page } })
-    NavigationSplitView {
+    NavigationSplitView(columnVisibility: $columns) {
       List(selection: selection) {
         ForEach(Page.Group.allCases, id: \.self) { group in
           let pages: [Page] = router.pages(group, withoutTabs: false)
@@ -331,6 +332,9 @@ struct SplitShell: View {
       NavigationStack { PageView(page: router.selected, root: true) }.id(router.selected)
     }
     .onChange(of: router.selected) { _, _ in Haptic.select() }
+    #if DEBUG
+      .onAppear { if DemoCar.arguments.contains("-wide") { columns = .detailOnly } }
+    #endif
   }
 }
 

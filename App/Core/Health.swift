@@ -45,7 +45,8 @@ import Observation
   @ObservationIgnored private var car = ""
   /// Pages on screen with what they show, the last one in front.
   @ObservationIgnored private var pages = [(name: UUID, sections: [HealthSection])]()
-  @ObservationIgnored private var told = [HealthSection]()
+  /// What the car was last asked to show; nil when it is unsure what it took.
+  @ObservationIgnored private var told: [HealthSection]? = []
   @ObservationIgnored private var tries = 0
   @ObservationIgnored private var state = Row()
   @ObservationIgnored private var tickets = [String: Ticket]()
@@ -120,10 +121,10 @@ import Observation
         return
       }
       // Too many requests at once, most likely: again in a moment, and with words when that does not help.
-      guard !wanted.isEmpty else { return }
-      self.told = []
+      // Also when leaving: the car would go on reading for nobody.
+      self.told = nil
       self.tries += 1
-      if self.tries > 3 { self.problem = error.message } else {
+      if self.tries > 3 { self.problem = wanted.isEmpty ? nil : error.message } else {
         self.after("tell", 1.5 * Double(self.tries)) { [weak self] in self?.tell() }
       }
     }
@@ -131,7 +132,7 @@ import Observation
 
   /// The same once more: the car then starts anew what failed.
   func again() {
-    told = []
+    told = nil
     tries = 0
     if problem != nil { problem = nil }
     tell()

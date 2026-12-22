@@ -131,6 +131,8 @@ health-faults-bottom|dark|health|health:faults+bottom|
 health-faults-code|light|health|health:faults+code|wait3
 health-faults-code-dark|dark|health|health:faults+raw|wait3
 health-faults-past|dark|health|health:faults+past|wait3
+health-faults-moment|light|health|health:faults+code+read+bottom|wait3
+health-unit|dark|health|health:units+unit|wait4
 health-units|dark|health|health:units|
 health-faults-end|light|health|health:faults+down45|
 health-units-bottom|light|health|health:units+bottom|
