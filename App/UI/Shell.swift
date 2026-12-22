@@ -87,7 +87,7 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
     case .automations: return session.can("automations")
     case .logs: return session.can("logs")
     case .maintenance: return session.can("restart")
-    case .destination: return session.can("clipboard") || session.can("screen")
+    case .destination: return session.can("clipboard")
     }
   }
 }
