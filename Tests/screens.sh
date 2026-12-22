@@ -1,96 +1,70 @@
 #!/bin/bash
-# Pictures and a clip of the app in the simulator, talking to the demo car inside it.
-set -euo pipefail
+# Pictures of every page on one simulator (iPhone or iPad), and on the iPhone a clip. The app is launched
+# once and moved from state to state by itself (App/UI/Tour.swift): a launch costs ten times a picture here.
+set -uo pipefail
 cd "$(dirname "$0")/.."
+kind=${1:-iPhone}
 bundle=com.diaa.tool.remote.ipad
 out="$PWD/build/screens"
-mkdir -p "$out"
-export SIMCTL_CHILD_DIAA_DEMO_DIR="$PWD/Tests/Vectors"
+talk="$PWD/build/talk"
+mkdir -p "$out" "$talk"
+export SIMCTL_CHILD_DIAA_DEMO_DIR="$PWD/Tests/Vectors" SIMCTL_CHILD_DIAA_SHOTS="$talk"
 
-device() {
-  xcrun simctl list devices available -j | python3 -c '
-import json, sys
+ditto -x -k build/simulator.zip build/app
+app="$PWD/build/app/DiaaRemote.app"
+device=$(xcrun simctl list devices available -j | python3 -c '
+import json, re, sys
 kind = sys.argv[1]
 found = [d for r, l in sorted(json.load(sys.stdin)["devices"].items()) if "iOS" in r for d in l if d["name"].startswith(kind)]
-pro = [d for d in found if "Pro" in d["name"]]
-print((pro or found)[-1]["udid"])' "$1"
+# The size most people hold; fewer pixels are also drawn sooner.
+want = r"iPhone \d+e?$" if kind == "iPhone" else r"iPad Air 11|iPad \("
+best = [d for d in found if re.match(want, d["name"])] or found
+print(best[-1]["udid"], best[-1]["name"])' "$kind")
+echo "On $device"
+device=${device%% *}
+xcrun simctl boot "$device" || true
+xcrun simctl bootstatus "$device" -b >/dev/null
+xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 || true
+xcrun simctl install "$device" "$app"
+
+launch() {
+  unlink "$talk/next" 2>/dev/null
+  xcrun simctl launch --terminate-running-process "$device" "$bundle" -demo >/dev/null
 }
 
-phone=$(device iPhone)
-pad=$(device iPad)
-# Both start while the app is built.
-xcrun simctl boot "$phone" || true
-xcrun simctl boot "$pad" || true
-xcodebuild -quiet -project DiaaRemote.xcodeproj -scheme DiaaRemote -configuration Debug -destination "id=$phone" -derivedDataPath "$PWD/build/Simulator" CODE_SIGNING_ALLOWED=NO build
-app="$PWD/build/Simulator/Build/Products/Debug-iphonesimulator/DiaaRemote.app"
-
-start() { xcrun simctl launch --terminate-running-process "$1" "$bundle" -demo "${@:2}" >/dev/null; }
-
-prepare() {
-  xcrun simctl bootstatus "$1" -b >/dev/null
-  xcrun simctl status_bar "$1" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 || true
-  xcrun simctl install "$1" "$app"
-  # The first start is slow and not worth a picture.
-  start "$1"
-  sleep 6
+go() { # a line of the tour; fails after 25 s
+  unlink "$talk/ready" 2>/dev/null
+  printf '%s' "$1" >"$talk/next.part"
+  mv "$talk/next.part" "$talk/next"
+  for _ in $(seq 250); do
+    [ -f "$talk/ready" ] && return 0
+    sleep 0.1
+  done
+  echo "No answer to: $1"
+  return 1
 }
 
-shoot() { # device name look arguments…
-  xcrun simctl ui "$1" appearance "$3"
-  start "$1" "${@:4}"
-  sleep 3.5
-  xcrun simctl io "$1" screenshot --type=jpeg "$out/$2-$3.jpg" >/dev/null
-}
+launch
+go "warm|dark|home||wait8" || launch
+while IFS= read -r line <&3; do
+  [ -z "$line" ] && continue
+  name=${line%%|*}
+  if ! go "$line"; then
+    launch
+    go "$line" || continue
+  fi
+  xcrun simctl io "$device" screenshot --type=jpeg "$out/$kind-$name.jpg" >/dev/null 2>&1
+done 3< <(grep -v '^#' "Tests/screens-$kind.txt" | tr -d '\r')
 
-prepare "$phone"
-xcrun simctl ui "$phone" appearance dark
-xcrun simctl io "$phone" recordVideo --codec=h264 --force "$out/phone.mov" &
-clip=$!
-sleep 1
-start "$phone"
-sleep 9
-kill -INT "$clip"
-wait "$clip" || true
-for page in home controls status live charging share trips automations logs settings scenes garage maintenance destination more; do shoot "$phone" "phone-$page" dark -page "$page"; done
-for page in home controls status charging trips garage settings scenes share automations logs more; do shoot "$phone" "phone-$page" light -page "$page"; done
-for page in home charging trips settings; do shoot "$phone" "phone-$page-bottom" dark -page "$page" -show bottom; done
-shoot "$phone" phone-status-doors dark -page status -show "scroll:Doors & windows"
-shoot "$phone" phone-status-climate dark -page status -show "scroll:Climate & air"
-shoot "$phone" phone-status-trip light -page status -show "scroll:Battery & trip"
-shoot "$phone" phone-controls-windows dark -page controls -show "scroll:Windows & doors"
-shoot "$phone" phone-controls-search light -page controls -show search:temp
-shoot "$phone" phone-controls-favorites dark -page controls -show favorites
-shoot "$phone" phone-detail-speed dark -page status -show detail:speed
-shoot "$phone" phone-detail-tyres light -page status -show detail:tyres
-shoot "$phone" phone-connection light -show connection
-shoot "$phone" phone-scene-editor dark -page scenes -show editor
-# A car that wants attention, and one never seen before.
-shoot "$phone" phone-busy-home dark -busy
-shoot "$phone" phone-busy-status light -busy -page status
-shoot "$phone" phone-busy-safety dark -busy -page status -show "scroll:Lights & safety"
-shoot "$phone" phone-busy-climate light -busy -page status -show "scroll:Climate & air"
-shoot "$phone" phone-new dark -new
-shoot "$phone" phone-pair light -new -show pair:fingerprint
-shoot "$phone" phone-pair-code dark -new -show pair:code
-shoot "$phone" phone-ble-home dark -ble
-shoot "$phone" phone-ble-garage dark -ble -page garage
-shoot "$phone" phone-ble-more light -ble -page more
-shoot "$phone" phone-ble-share dark -ble -page share
-
-# The owner edits the panels on the car while they are looked at here: before, and after by itself.
-xcrun simctl ui "$phone" appearance dark
-for page in controls status; do
-  start "$phone" -edit -page "$page"
-  sleep 3.5
-  xcrun simctl io "$phone" screenshot --type=jpeg "$out/phone-$page-edit-1.jpg" >/dev/null
-  sleep 5
-  xcrun simctl io "$phone" screenshot --type=jpeg "$out/phone-$page-edit-2.jpg" >/dev/null
-done
-
-prepare "$pad"
-for page in home controls status charging trips settings garage; do shoot "$pad" "pad-$page" dark -page "$page"; done
-for page in home status controls share scenes; do shoot "$pad" "pad-$page" light -page "$page"; done
-shoot "$pad" pad-detail dark -page status -show detail:battery
-
+if [ "$kind" = iPhone ]; then
+  go "clip|dark|home||busy"
+  xcrun simctl io "$device" recordVideo --codec=h264 --force "$out/clip.mov" >/dev/null 2>&1 &
+  clip=$!
+  sleep 2
+  for page in controls status charging trips home; do go "clip|=|$page||wait2"; done
+  kill -INT "$clip"
+  wait "$clip"
+fi
 # A crash leaves its report on the Mac.
-cp ~/Library/Logs/DiagnosticReports/DiaaRemote* "$out/" 2>/dev/null || true
+cp ~/Library/Logs/DiagnosticReports/DiaaRemote* "$out/" 2>/dev/null
+ls "$out" | wc -l

@@ -2,8 +2,33 @@ import SwiftUI
 import UIKit
 
 enum Page: String, CaseIterable, Identifiable, Hashable {
-  case home, controls, status, live, charging, share, trips, automations, logs, maintenance, settings,
-    destination, scenes, garage
+  case home, controls, status, live
+  case charging, trips, destination
+  case scenes, automations
+  case share
+  case logs, maintenance
+  case garage, settings
+
+  /// The parts of the sidebar and of More. A new page only needs a case, its group and its words.
+  enum Group: String, CaseIterable {
+    case main = "Now"
+    case car = "Car"
+    case rules = "By itself"
+    case media = "Between phone and car"
+    case tool = "DiaaTool"
+    case app = "This app"
+  }
+
+  var group: Group {
+    switch self {
+    case .home, .controls, .status, .live: return .main
+    case .charging, .trips, .destination: return .car
+    case .scenes, .automations: return .rules
+    case .share: return .media
+    case .logs, .maintenance: return .tool
+    case .garage, .settings: return .app
+    }
+  }
 
   var id: String { rawValue }
 
@@ -69,8 +94,22 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
     case .live, .scenes: return .dPurple
     case .charging: return .dSuccess
     case .automations: return .dPurple
-    case .destination, .maintenance: return .dWarning
+    case .destination: return .dDanger
+    case .maintenance: return .dWarning
     case .logs, .settings: return .dMuted
+    }
+  }
+
+  /// Behind a white symbol, the same in light and dark.
+  var vivid: Color {
+    switch self {
+    case .home, .controls, .garage: return Color(rgb: 0x138F7C)
+    case .status, .trips, .share: return Color(rgb: 0x2F7FD0)
+    case .live, .scenes, .automations: return Color(rgb: 0x7E57D1)
+    case .charging: return Color(rgb: 0x25935A)
+    case .destination: return Color(rgb: 0xC94F4C)
+    case .maintenance: return Color(rgb: 0xB8730F)
+    case .logs, .settings: return Color(rgb: 0x5D7480)
     }
   }
 
@@ -155,35 +194,11 @@ final class Router {
     if next != tabs { tabs = next }
   }
 
-  /// Pages of the "More" list, in groups.
-  var extras: [[Page]] {
-    let groups: [[Page]] = [
-      [.scenes, .charging, .live, .destination], [.share, .trips, .automations],
-      [.logs, .maintenance], [.garage, .settings],
-    ]
-    return groups.map { $0.filter { shows($0) && !tabs.contains($0) } }.filter { !$0.isEmpty }
+  /// Permitted pages by group; those with a tab of their own are left out for More.
+  func pages(_ group: Page.Group, withoutTabs: Bool) -> [Page] {
+    Page.allCases.filter { $0.group == group && shows($0) && !(withoutTabs && tabs.contains($0)) }
   }
 }
-
-#if DEBUG
-  /// "-show <what>" opens a state a screenshot could not reach by a page alone.
-  enum Demo {
-    static let show: String = {
-      let arguments = ProcessInfo.processInfo.arguments
-      guard let at = arguments.firstIndex(of: "-show"), arguments.indices.contains(at + 1) else { return "" }
-      return arguments[at + 1]
-    }()
-    static func scroll(_ proxy: ScrollViewProxy, _ sections: [PanelSection]) async {
-      guard let name = after("scroll"), let section = sections.first(where: { $0.name == name }) else { return }
-      try? await Task.sleep(for: .seconds(1))
-      proxy.scrollTo(section.id, anchor: .top)
-    }
-    /// What follows "<word>:".
-    static func after(_ word: String) -> String? {
-      show.hasPrefix(word + ":") ? String(show.dropFirst(word.count + 1)) : nil
-    }
-  }
-#endif
 
 // MARK: - Root
 
@@ -259,20 +274,16 @@ struct SplitShell: View {
   @Environment(Router.self) private var router
   @Environment(Session.self) private var session
 
-  private static let groups: [[Page]] = [
-    [.home, .controls, .status, .live], [.scenes, .charging, .destination, .share],
-    [.trips, .automations, .logs, .maintenance], [.garage, .settings],
-  ]
-
   var body: some View {
     let selection = Binding<Page?>(
       get: { router.selected }, set: { page in if let page { router.selected = page } })
     NavigationSplitView {
       List(selection: selection) {
-        ForEach(Self.groups, id: \.self) { group in
-          Section {
-            ForEach(group.filter { router.shows($0) }) { page in
-              Label(page.title, systemImage: page.symbol).tag(page)
+        ForEach(Page.Group.allCases, id: \.self) { group in
+          let pages: [Page] = router.pages(group, withoutTabs: false)
+          if !pages.isEmpty {
+            Section(group.rawValue) {
+              ForEach(pages) { page in SidebarRow(page: page).tag(page) }
             }
           }
         }
@@ -330,44 +341,82 @@ struct PageView: View {
   }
 }
 
+private struct SidebarRow: View {
+  let page: Page
+  var body: some View {
+    Label {
+      Text(page.title)
+    } icon: {
+      Image(systemName: page.symbol).foregroundStyle(page.tint)
+    }
+  }
+}
+
+/// Everything without a tab of its own, as tiles in groups.
 struct MorePage: View {
   @Environment(Router.self) private var router
 
   var body: some View {
-    List {
-      ForEach(router.extras, id: \.self) { group in
-        Section {
-          ForEach(group) { page in
-            NavigationLink(value: page) { MoreRow(page: page) }
-          }
+    ScrollView {
+      VStack(alignment: .leading, spacing: 22) {
+        ForEach(Array(Page.Group.allCases.enumerated()), id: \.element) { index, group in
+          let pages: [Page] = router.pages(group, withoutTabs: true)
+          if !pages.isEmpty { MoreGroup(name: group.rawValue, pages: pages).appearStagger(index) }
         }
-        .listRowBackground(Color.dSurface)
       }
+      .padding(Metrics.margin)
+      .frame(maxWidth: 860).frame(maxWidth: .infinity)
+      .animation(.dSmooth, value: router.granted)
+      .animation(.dSmooth, value: router.tabs)
     }
-    .scrollContentBackground(.hidden)
     .pageBackground()
     .navigationTitle("More")
+    .navigationBarTitleDisplayMode(.inline)
     .toolbar { ToolbarItem(placement: .topBarLeading) { ConnectionPill() } }
-    .animation(.dSmooth, value: router.extras)
   }
 }
 
-private struct MoreRow: View {
-  let page: Page
+private struct MoreGroup: View {
+  let name: String
+  let pages: [Page]
+  @Environment(\.dynamicTypeSize) private var type
+
   var body: some View {
-    HStack(spacing: 14) {
-      Image(systemName: page.symbol)
-        .font(.system(size: 16, weight: .semibold))
-        .foregroundStyle(page.tint)
-        .frame(width: 36, height: 36)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(page.tint.opacity(0.15)))
-        .accessibilityHidden(true)
-      VStack(alignment: .leading, spacing: 2) {
-        Text(page.title).foregroundStyle(Color.dText)
-        if !page.note.isEmpty { Text(page.note).font(.footnote).foregroundStyle(Color.dMuted) }
+    let least: CGFloat = type.isAccessibilitySize ? 280 : 156
+    VStack(alignment: .leading, spacing: 10) {
+      CardTitle(title: name)
+      LazyVGrid(columns: [GridItem(.adaptive(minimum: least), spacing: 10)], spacing: 10) {
+        ForEach(pages) { page in
+          NavigationLink(value: page) { MoreTile(page: page) }
+            .buttonStyle(PressableStyle())
+            .transition(.dArrive)
+        }
       }
     }
-    .padding(.vertical, 3)
+  }
+}
+
+private struct MoreTile: View {
+  let page: Page
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Image(systemName: page.symbol)
+        .font(.system(size: 19, weight: .semibold))
+        .foregroundStyle(.white)
+        .frame(width: 42, height: 42)
+        .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(page.vivid.gradient))
+        .accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 3) {
+        Text(page.title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.dText)
+        Text(page.note).font(.caption).foregroundStyle(Color.dMuted)
+          .lineLimit(2, reservesSpace: true)
+      }
+      .multilineTextAlignment(.leading)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(14)
+    .cardSurface(tint: page.tint)
+    .accessibilityElement(children: .combine)
   }
 }
 

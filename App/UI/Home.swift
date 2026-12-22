@@ -73,6 +73,8 @@ private struct HeroCard: View {
         BatteryRing(item: battery).frame(maxWidth: .infinity)
         CarView(pose: pose, beams: true)
           .frame(height: 330)
+          // Room for the headlights, which nothing else needs.
+          .padding(.top, -34)
           .opacity(dim ? 0.75 : 1)
           .animation(.dSmooth, value: dim)
         ClimateGlance(item: climate).frame(maxWidth: .infinity)
@@ -221,7 +223,7 @@ private struct IssuesCard: View {
         // Keeps its readings coming, so that the card can appear.
         Nothing()
       } else {
-        Card("Needs attention", systemImage: "exclamationmark.triangle.fill") {
+        Card("Needs attention", systemImage: "exclamationmark.triangle.fill", tint: .dWarning) {
           ForEach(issues) { issue in
             HStack(spacing: 12) {
               Image(systemName: issue.icon).font(.system(size: 15, weight: .semibold))

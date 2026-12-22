@@ -31,7 +31,7 @@ struct StatusPage: View {
       #if DEBUG
         .task { await Demo.scroll(proxy, panel.sections) }
       #endif
-      .safeAreaInset(edge: .top, spacing: 0) {
+      .topBar {
         if panel.sections.count > 1 {
           JumpBar(sections: panel.sections, current: current) { id in
             folded.remove(id)

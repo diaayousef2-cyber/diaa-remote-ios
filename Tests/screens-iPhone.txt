@@ -1,0 +1,61 @@
+home-dark|dark|home||
+controls-dark|dark|controls||
+status-dark|dark|status||
+live-dark|dark|live||
+share-dark|dark|share||
+automations-dark|dark|automations||
+logs-dark|dark|logs||
+settings-dark|dark|settings||
+scenes-dark|dark|scenes||
+garage-dark|dark|garage||
+maintenance-dark|dark|maintenance||
+destination-dark|dark|destination||
+more-dark|dark|more||
+charging-dark|dark|charging||
+trips-dark|dark|trips||
+home-light|light|home||
+controls-light|light|controls||
+status-light|light|status||
+settings-light|light|settings||
+scenes-light|light|scenes||
+garage-light|light|garage||
+more-light|light|more||
+charging-light|light|charging||
+trips-light|light|trips||
+share-light|light|share||
+automations-light|light|automations||
+logs-light|light|logs||
+maintenance-light|light|maintenance||
+destination-light|light|destination||
+home-bottom|dark|home|bottom|
+charging-bottom|dark|charging|bottom|
+trips-bottom|dark|trips|bottom|
+settings-bottom|dark|settings|bottom|
+status-driving|dark|status|scroll:Driving|
+status-doors|dark|status|scroll:Doors & windows|
+status-climate|dark|status|scroll:Climate & air|
+status-trip|light|status|scroll:Battery & trip|
+controls-windows|dark|controls|scroll:Windows & doors|
+controls-search|light|controls|search:temp|
+controls-favorites|dark|controls|favorites|
+detail-speed|dark|status|detail:speed|
+detail-tyres|light|status|detail:tyres|
+connection|light||connection|
+scene-editor|dark|scenes|editor|
+# A car that wants attention, and one never seen before.
+busy-home|dark|||busy
+busy-status|light|status||busy
+busy-safety|dark|status|scroll:Lights & safety|busy
+busy-climate|light|status|scroll:Climate & air|busy
+new|dark|||new
+pair|light||pair:fingerprint|new wait4
+pair-code|dark||pair:code|new wait4
+ble-home|dark|||ble
+ble-garage|dark|garage||ble
+ble-more|light|more||ble
+ble-share|dark|share||ble
+# The owner edits the panels on the car while they are looked at here: before, and after by itself.
+controls-edit-1|dark|controls||edit wait3
+controls-edit-2|=|||wait5
+status-edit-1|dark|status||edit wait3
+status-edit-2|=|||wait5

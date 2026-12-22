@@ -40,8 +40,10 @@
       }
     }
 
+    /// What it is to be: "-busy", "-edit", "-ble", "-new" and what the interface reads.
+    static var arguments = CommandLine.arguments
+
     static func session(timers: Timers) -> Session {
-      let arguments = CommandLine.arguments
       let car = DemoCar(folder: ProcessInfo.processInfo.environment["DIAA_DEMO_DIR"])
       if arguments.contains("-busy") { car.disturb() }
       if arguments.contains("-edit") { car.editing = 5 }

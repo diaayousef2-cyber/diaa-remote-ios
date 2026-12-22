@@ -48,7 +48,7 @@ struct ControlsPage: View {
       #if DEBUG
         .task { await Demo.scroll(proxy, panel.sections) }
       #endif
-      .safeAreaInset(edge: .top, spacing: 0) {
+      .topBar {
         if search.isEmpty && sections.count > 1 {
           JumpBar(sections: sections, current: current) { id in
             folded.remove(id)
@@ -237,7 +237,7 @@ struct JumpBar: View {
         withAnimation(.dSmooth) { proxy.scrollTo(now, anchor: .center) }
       }
     }
-    .background(.bar)
+    .frame(maxWidth: .infinity)
   }
 
   private func chip(_ section: PanelSection) -> some View {
@@ -259,12 +259,15 @@ struct FavoritesSheet: View {
           ForEach(pinned) { item in row(item, panel, pinned: true) }
             .onMove { from, to in Favorites.shared.move(from, to, session) }
         }
+        .listRowBackground(Color.dSurface)
         ForEach(panel.sections) { section in
           Section(section.name) {
             ForEach(section.items.filter { !ids.contains($0.id) }) { item in row(item, panel, pinned: false) }
           }
+          .listRowBackground(Color.dSurface)
         }
       }
+      .listSurface()
       .environment(\.editMode, .constant(.active))
       .navigationTitle("Favourites")
       .navigationBarTitleDisplayMode(.inline)

@@ -13,9 +13,14 @@ enum Metrics {
 struct Card<Content: View>: View {
   private let title: String?
   private let systemImage: String?
+  private let tint: Color
   private let content: Content
 
-  init(_ title: String? = nil, systemImage: String? = nil, @ViewBuilder content: () -> Content) {
+  init(
+    _ title: String? = nil, systemImage: String? = nil, tint: Color = .dAccent,
+    @ViewBuilder content: () -> Content
+  ) {
+    self.tint = tint
     self.title = title
     self.systemImage = systemImage
     self.content = content()
@@ -23,7 +28,7 @@ struct Card<Content: View>: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      if let title { CardTitle(title: title, systemImage: systemImage) }
+      if let title { CardTitle(title: title, systemImage: systemImage, tint: tint) }
       content
     }
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -35,10 +40,11 @@ struct Card<Content: View>: View {
 struct CardTitle: View {
   let title: String
   var systemImage: String? = nil
+  var tint: Color = .dAccent
   var body: some View {
     HStack(spacing: 7) {
       if let systemImage {
-        Image(systemName: systemImage).foregroundStyle(Color.dAccent).accessibilityHidden(true)
+        Image(systemName: systemImage).foregroundStyle(tint).accessibilityHidden(true)
       }
       Text(title)
     }
@@ -66,6 +72,20 @@ extension View {
 
   func pageBackground() -> some View {
     background { PageBackground() }
+  }
+
+  /// A system list in the app's own colours; its rows need `.listRowBackground(Color.dSurface)`.
+  func listSurface() -> some View {
+    scrollContentBackground(.hidden).pageBackground()
+  }
+
+  /// A bar below the title: on iOS 26 the page fades under it, before it has the system's material.
+  @ViewBuilder func topBar<Bar: View>(@ViewBuilder _ bar: () -> Bar) -> some View {
+    if #available(iOS 26.0, *) {
+      safeAreaBar(edge: .top, spacing: 0, content: bar)
+    } else {
+      safeAreaInset(edge: .top, spacing: 0) { bar().background(.bar) }
+    }
   }
 
   /// Liquid Glass on iOS 26, material before.

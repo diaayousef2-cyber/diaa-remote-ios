@@ -29,9 +29,7 @@ struct LivePage: View {
           CameraGrid(live: live, space: space) { camera = $0 }.transition(.opacity)
         }
       }
-      .frame(maxWidth: 960)
-      .padding(Metrics.margin)
-      .frame(maxWidth: .infinity)
+      .pageColumn(960)
       .animation(.dSmooth, value: part)
     }
     .refreshable { if part == .cameras { await live.loadCameras(force: true) } else { live.retry() } }

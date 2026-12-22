@@ -209,7 +209,7 @@ private struct FoundCarRow: View {
 private struct SavedCarRow: View {
   let car: Car
   @Environment(Session.self) private var session
-  @State private var forgetting = false
+  @State private var question: Question?
 
   private var mine: Bool { session.car?.id == car.id }
   private var active: Bool { mine && session.connection != .offline }
@@ -242,7 +242,7 @@ private struct SavedCarRow: View {
           } else {
             Button("Connect", systemImage: "link") { session.connect(car) }
           }
-          Button("Forget this car", systemImage: "trash", role: .destructive) { forgetting = true }
+          Button("Forget this car", systemImage: "trash", role: .destructive) { ask() }
         } label: {
           Image(systemName: "ellipsis").font(.headline).foregroundStyle(Color.dMuted)
             .frame(width: 40, height: 44).contentShape(Rectangle())
@@ -253,11 +253,13 @@ private struct SavedCarRow: View {
       .cardSurface(tint: active ? session.connection.tint : nil)
     }
     .buttonStyle(PressableStyle())
-    .confirmationDialog("Forget \(car.name)?", isPresented: $forgetting, titleVisibility: .visible) {
-      Button("Forget", role: .destructive) { withAnimation(.dSmooth) { session.forget(car) } }
-    } message: {
-      Text("Pairing again needs a new code from the car.")
-    }
+    .asks($question)
+  }
+
+  private func ask() {
+    question = Question(
+      title: "Forget \(car.name)?", message: "Pairing again needs a new code from the car.", button: "Forget"
+    ) { withAnimation(.dSmooth) { session.forget(car) } }
   }
 
   @ViewBuilder private var subtitle: some View {

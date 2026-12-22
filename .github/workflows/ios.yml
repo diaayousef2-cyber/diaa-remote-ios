@@ -8,14 +8,15 @@ on:
 permissions:
   contents: read
 
+# A run that is under way ends; of those waiting only the newest stays.
 concurrency:
   group: ios-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   ios:
     runs-on: macos-26
-    timeout-minutes: 25
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
         with:
@@ -32,17 +33,44 @@ jobs:
           path: build/DiaaRemote-unsigned.ipa
           if-no-files-found: error
 
-  screens:
+  simulator:
     runs-on: macos-26
-    timeout-minutes: 25
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - run: bash Tests/screens.sh
+      - name: Build once for the simulators
+        run: |
+          xcodebuild -quiet -project DiaaRemote.xcodeproj -scheme DiaaRemote -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$PWD/build/Simulator" CODE_SIGNING_ALLOWED=NO ARCHS=arm64 build
+          ditto -c -k --keepParent build/Simulator/Build/Products/Debug-iphonesimulator/DiaaRemote.app build/simulator.zip
+      - uses: actions/upload-artifact@v6
+        with:
+          name: simulator
+          path: build/simulator.zip
+          retention-days: 1
+          if-no-files-found: error
+
+  screens:
+    needs: simulator
+    runs-on: macos-26
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPhone, iPad]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: simulator
+          path: build
+      - run: bash Tests/screens.sh ${{ matrix.device }}
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: screens
+          name: screens-${{ matrix.device }}
           path: build/screens
           if-no-files-found: warn

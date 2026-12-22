@@ -4,6 +4,7 @@ struct ScenesPage: View {
   @Environment(Session.self) private var session
   @State private var editing: Scene?
   @State private var ordering: EditMode = .inactive
+  @State private var question: Question?
 
   var body: some View {
     let store = session.scenes
@@ -20,18 +21,16 @@ struct ScenesPage: View {
           .listRowBackground(Color.clear).listRowSeparator(.hidden)
           .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
           .swipeActions(edge: .trailing) {
-            Button("Delete", systemImage: "trash", role: .destructive) {
-              withAnimation(.dSmooth) { store.remove(scene) }
-            }
+            Button("Delete", systemImage: "trash") { ask(scene) }.tint(Color.dDanger)
             Button("Edit", systemImage: "pencil") { editing = scene }.tint(Color.dBlue)
           }
       }
       .onMove { from, to in store.move(from: from, to: to) }
     }
     .listStyle(.plain)
-    .scrollContentBackground(.hidden)
+    .listSurface()
     .environment(\.editMode, $ordering)
-    .pageBackground()
+    .asks($question)
     .navigationTitle("Scenes")
     .navigationBarTitleDisplayMode(.inline)
     .toolbar {
@@ -48,6 +47,14 @@ struct ScenesPage: View {
     #if DEBUG
       .onAppear { if Demo.show == "editor" { editing = store.scenes.dropFirst().first } }
     #endif
+  }
+}
+
+extension ScenesPage {
+  private func ask(_ scene: Scene) {
+    question = Question(
+      title: "Delete \(scene.name)?", message: "Only the scene goes; the car is not touched.", button: "Delete"
+    ) { withAnimation(.dSmooth) { session.scenes.remove(scene) } }
   }
 }
 
@@ -187,6 +194,7 @@ private struct SceneEditor: View {
           symbolPicker
           colorPicker
         }
+        .listRowBackground(Color.dSurface)
         Section {
           ForEach($scene.steps) { $step in
             StepRow(step: $step, item: panel.item(for: step), panel: panel)
@@ -199,7 +207,9 @@ private struct SceneEditor: View {
         } footer: {
           Text("They run in this order, each after the car has finished the one before. A failure stops the scene.")
         }
+        .listRowBackground(Color.dSurface)
       }
+      .listSurface()
       .environment(\.editMode, .constant(.active))
       .navigationTitle(scene.name.isEmpty ? "New scene" : scene.name)
       .navigationBarTitleDisplayMode(.inline)
@@ -333,9 +343,11 @@ private struct ControlChooser: View {
         }
         if !items.isEmpty {
           Section(section.name) { ForEach(items) { item in row(item) } }
+            .listRowBackground(Color.dSurface)
         }
       }
     }
+    .listSurface()
     .searchable(text: $search, prompt: "Find a control")
     .navigationTitle("Add controls")
     .navigationBarTitleDisplayMode(.inline)
