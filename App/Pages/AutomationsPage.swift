@@ -12,6 +12,11 @@ struct Rule: Identifiable {
   let running: Bool
   let tracksDone: Bool
   let done: Bool
+  let runWhen: String
+  /// Function names of its actions in order, and short texts of its conditions, when the car sends them.
+  let actions: [String]
+  let more: Int
+  let conditions: [String]
   var enabled: Bool
 
   init(_ row: Row) {
@@ -25,6 +30,10 @@ struct Rule: Identifiable {
     running = row.flag("running")
     tracksDone = row.flag("tracksDone")
     done = row.flag("done")
+    runWhen = row.str("runWhen")
+    actions = row.texts("actions")
+    more = row.int("more")
+    conditions = row.texts("conditions")
     enabled = row.flag("enabled")
   }
 
@@ -50,10 +59,11 @@ struct Rule: Identifiable {
 
   static func tint(kind: String) -> Color {
     switch kind {
-    case "ONE_TIME": return .dWarning
+    case "ONE_TIME": return .dAmber
     case "STARTUP": return .dSuccess
     case "TIMED": return .dBlue
-    case "BUTTON", "GESTURE": return .dPurple
+    case "BUTTON": return .dPurple
+    case "GESTURE": return .dHeat
     default: return .dAccent
     }
   }
@@ -128,11 +138,15 @@ struct Rule: Identifiable {
   }
 
   /// Answers of get, save, enable and done describe the whole rule.
-  func take(_ answer: Row) {
-    let rule = Rule(answer)
+  func take(_ answer: Row, edited: Bool = false) {
+    var rule = Rule(answer)
     guard rule.id > 0 else { return }
     withAnimation(.dSmooth) {
       if let i = rules.firstIndex(where: { $0.id == rule.id }) {
+        if !answer.has("actions") && !edited {
+          let kept = rules[i].row.filter { ["actions", "more", "conditions"].contains($0.key) }
+          rule = Rule(answer.merging(kept) { now, _ in now })
+        }
         rules[i] = rule
       } else {
         rules.append(rule)
@@ -194,10 +208,20 @@ struct AutomationsPage: View {
   private let model = RulesModel.shared
 
   private var chips: [(value: Show, title: String)] {
-    var chips: [(value: Show, title: String)] = [(.all, "All"), (.on, "On"), (.off, "Off")]
-    if model.rules.contains(where: { !$0.error.isEmpty }) { chips.append((.problems, "Problems")) }
-    let used = Set(model.rules.map(\.kind))
-    for kind in Rule.kinds where used.contains(kind.value) { chips.append((.kind(kind.value), kind.title)) }
+    // Counts only once every page is here, so that they are true.
+    let whole = model.next == 0
+    func name(_ title: String, _ count: Int) -> String { whole ? "\(title) \(count)" : title }
+    let rules = model.rules
+    let on = rules.filter(\.enabled).count
+    var chips: [(value: Show, title: String)] = [
+      (.all, name("All", rules.count)), (.on, name("On", on)), (.off, name("Off", rules.count - on)),
+    ]
+    let broken = rules.filter { !$0.error.isEmpty }.count
+    if broken > 0 { chips.append((.problems, name("Problems", broken))) }
+    for kind in Rule.kinds {
+      let count = rules.filter { $0.kind == kind.value }.count
+      if count > 0 { chips.append((.kind(kind.value), name(kind.title, count))) }
+    }
     return chips
   }
 
@@ -219,10 +243,9 @@ struct AutomationsPage: View {
         SearchField(prompt: "Search names and scripts", text: $search)
         if !model.rules.isEmpty { ChipPicker(options: chips, selection: $show) }
         if model.state == .ready && !model.engine {
-          Label("The automation engine in the car is not running", systemImage: "exclamationmark.triangle.fill")
-            .font(.subheadline).foregroundStyle(Color.dWarning)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14).cardSurface(tint: .dWarning)
+          Banner(
+            text: "The automation engine in the car is not running", symbol: "exclamationmark.triangle.fill",
+            tint: .dWarning)
         }
         list
       }
@@ -264,57 +287,73 @@ struct AutomationsPage: View {
         SkeletonRows(count: 6)
       }
     }
-    ForEach(rules) { rule in row(rule).transition(.dArrive) }
+    ForEach(Rule.kinds, id: \.value) { kind in
+      let group = rules.filter { $0.kind == kind.value }
+      if !group.isEmpty {
+        header(kind.value, kind.title, group)
+        ForEach(group) { rule in card(rule).transition(.dArrive) }
+      }
+    }
     if model.next > 0 && model.state == .ready {
       MoreRows(state: model.moreState) { Task { await model.more(session) } }.id(model.next)
     }
   }
 
-  private func row(_ rule: Rule) -> some View {
-    let busy = model.working.contains(rule.id)
-    let tint = Rule.tint(kind: rule.kind)
-    return HStack(spacing: 14) {
-      Button { editing = RuleDraft(rule) } label: {
-        HStack(spacing: 14) {
-          Image(systemName: Rule.symbol(kind: rule.kind)).font(.headline).foregroundStyle(tint)
-            .symbolEffect(.pulse, isActive: rule.running)
-            .frame(width: 44, height: 44)
-            .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(tint.opacity(0.14)))
-          VStack(alignment: .leading, spacing: 3) {
-            Text(rule.name).font(.subheadline.weight(.semibold)).foregroundStyle(Color.dText)
-              .lineLimit(2)
-            Text(rule.error.isEmpty ? subtitle(rule) : rule.error).font(.caption)
-              .foregroundStyle(rule.error.isEmpty ? Color.dMuted : Color.dDanger).lineLimit(2)
-          }
-          .multilineTextAlignment(.leading)
-          Spacer(minLength: 0)
-        }
-        .contentShape(Rectangle())
-      }
-      .buttonStyle(PressableStyle(scale: 0.98))
-      Toggle(rule.name, isOn: Binding(
-        get: { rule.enabled },
-        set: { on in
-          Haptic.tap()
-          Task { await model.enable(rule, on, session) }
-        }))
-        .labelsHidden().tint(Color.dAccent)
-        .disabled(busy || (!rule.enabled && !rule.error.isEmpty))
+  private func header(_ kind: String, _ title: String, _ group: [Rule]) -> some View {
+    HStack(spacing: 10) {
+      IconBadge(symbol: Rule.symbol(kind: kind), tint: Rule.tint(kind: kind), size: 30)
+      Text(title).font(.subheadline.weight(.bold)).foregroundStyle(Color.dText)
+      Spacer()
+      Text("\(group.filter(\.enabled).count) of \(group.count) on").font(.caption.weight(.medium))
+        .monospacedDigit().foregroundStyle(Color.dMuted).contentTransition(.numericText())
     }
-    .padding(14)
-    .opacity(rule.enabled ? 1 : 0.75)
-    .cardSurface()
-    .shimmer(busy)
-    .contextMenu { actions(rule) }
+    .padding(.top, 10)
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(.isHeader)
   }
 
-  private func subtitle(_ rule: Rule) -> String {
-    var parts = [Rule.title(kind: rule.kind)]
-    if !rule.trigger.isEmpty { parts.append(rule.trigger) }
-    if rule.section == "FACE" { parts.append("For one person") }
-    if rule.running { parts.append("Running") }
-    if rule.tracksDone && rule.done { parts.append("Done") }
-    return parts.joined(separator: " · ")
+  private func card(_ rule: Rule) -> some View {
+    let busy = model.working.contains(rule.id)
+    return VStack(alignment: .leading, spacing: 12) {
+      HStack(spacing: 12) {
+        Button { editing = RuleDraft(rule) } label: {
+          HStack(spacing: 10) {
+            Text(rule.name).font(.headline).foregroundStyle(Color.dText).lineLimit(2)
+              .multilineTextAlignment(.leading)
+            if rule.running { StatusDot(color: .dSuccess, pulsing: true) }
+            Spacer(minLength: 0)
+          }
+          .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableStyle(scale: 0.98))
+        .accessibilityValue(rule.running ? "Running" : "")
+        Toggle(rule.name, isOn: Binding(
+          get: { rule.enabled },
+          set: { on in
+            Haptic.tap()
+            Task { await model.enable(rule, on, session) }
+          }))
+          .labelsHidden().tint(Rule.tint(kind: rule.kind))
+          .disabled(busy || (!rule.enabled && !rule.error.isEmpty))
+      }
+      Button { editing = RuleDraft(rule) } label: { RuleFlow(rule: rule) }
+        .buttonStyle(PressableStyle(scale: 0.98))
+      if !rule.error.isEmpty {
+        HStack(alignment: .top, spacing: 8) {
+          Image(systemName: "xmark.octagon.fill").foregroundStyle(Color.dDanger).accessibilityHidden(true)
+          Text(rule.error).foregroundStyle(Color.dText).lineLimit(2)
+        }
+        .font(.caption)
+        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+          RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.dDanger.opacity(0.14)))
+      }
+    }
+    .padding(14)
+    .cardSurface(tint: rule.enabled ? Rule.tint(kind: rule.kind) : nil)
+    .shimmer(busy)
+    .animation(.dSmooth, value: rule.enabled)
+    .contextMenu { actions(rule) }
   }
 
   @ViewBuilder private func actions(_ rule: Rule) -> some View {
@@ -331,5 +370,56 @@ struct AutomationsPage: View {
         button: "Delete"
       ) { Task { await model.delete(rule, session) } }
     }
+  }
+}
+
+/// What starts a rule, what has to be true, and what it then does, read from left to right.
+private struct RuleFlow: View {
+  let rule: Rule
+
+  var body: some View {
+    let tint = Rule.tint(kind: rule.kind)
+    FlowLayout(spacing: 7) {
+      Image(systemName: Rule.symbol(kind: rule.kind)).font(.footnote.weight(.bold)).foregroundStyle(.white)
+        .frame(width: 32, height: 32).background(Circle().fill(tint))
+      if !rule.trigger.isEmpty { FactChip(text: rule.trigger, symbol: "hand.point.up.fill", tint: tint) }
+      if rule.section == "FACE" { FactChip(text: "One person", symbol: "faceid", tint: .dPurple) }
+      if rule.runWhen == "ASLEEP" { FactChip(text: "Asleep", symbol: "moon.zzz.fill", tint: .dPurple) }
+      if rule.runWhen == "ALWAYS" { FactChip(text: "Also asleep", symbol: "moon.fill", tint: .dPurple) }
+      ForEach(rule.conditions.indices, id: \.self) { i in
+        FactChip(text: rule.conditions[i], symbol: "line.3.horizontal.decrease", tint: .dBlue)
+      }
+      Image(systemName: "arrow.forward").font(.footnote.weight(.bold)).foregroundStyle(Color.dMuted)
+        .frame(height: 32)
+      if rule.actions.isEmpty {
+        action(ScriptWords.Look(title: "Actions", symbol: "gearshape.fill", tint: .dAccent))
+      }
+      ForEach(rule.actions.indices, id: \.self) { i in action(ScriptWords.look(rule.actions[i])) }
+      if rule.more > 0 {
+        Text("+\(rule.more)").font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(Color.dMuted)
+          .frame(height: 32)
+      }
+      if rule.tracksDone && rule.done {
+        FactChip(text: "Done", symbol: "checkmark", tint: .dSuccess)
+      }
+    }
+    .opacity(rule.enabled ? 1 : 0.55)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .contentShape(Rectangle())
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(words)
+    .accessibilityHint("Opens the automation")
+  }
+
+  private func action(_ look: ScriptWords.Look) -> some View {
+    Image(systemName: look.symbol).font(.footnote.weight(.semibold)).foregroundStyle(look.tint)
+      .frame(width: 32, height: 32)
+      .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(look.tint.opacity(0.18)))
+  }
+
+  private var words: String {
+    let parts = [Rule.title(kind: rule.kind), rule.trigger] + rule.conditions
+      + rule.actions.map { ScriptWords.look($0).title }
+    return parts.filter { !$0.isEmpty }.joined(separator: ", ")
   }
 }

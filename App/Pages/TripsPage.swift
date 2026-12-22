@@ -64,7 +64,6 @@ private struct DrivesView: View {
   @Bindable var model: TripsModel
   @Binding var open: Int?
   @State private var search = ""
-
   @State private var day: Date?
   @State private var facts = TripFacts([])
 
@@ -78,9 +77,10 @@ private struct DrivesView: View {
   var body: some View {
     PeriodBar(model: model)
       .onAppear { facts = TripFacts(model.trips) }
+      .onChange(of: model.period) { _, _ in day = nil }
+      .onChange(of: model.anchor) { _, _ in day = nil }
       .onChange(of: model.trips.map(\.id)) { _, _ in facts = TripFacts(model.trips) }
       .task(id: "\(model.period.rawValue) \(model.anchor.timeIntervalSince1970) \(session.online)") {
-        day = nil
         await model.load(session)
         if model.range.isEmpty { await model.loadRange(session) }
       }

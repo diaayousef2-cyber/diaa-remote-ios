@@ -91,7 +91,7 @@ struct PeriodHero: View {
         }
         if let cost = facts.cost {
           TrendTile(
-            title: partial ? "Cost so far shown" : "Cost", value: Words.number(cost, 2),
+            title: partial ? "Cost, loaded" : "Cost", value: Words.number(cost, 2),
             unit: facts.currency, symbol: "creditcard.fill", tint: .dPurple, trend: facts.trend(\.cost))
         }
         if let average = facts.average {

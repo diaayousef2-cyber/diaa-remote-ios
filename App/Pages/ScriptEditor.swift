@@ -4,6 +4,8 @@ import UIKit
 /// A plain text editor for scripts with light colouring; only colours change after typing, never text.
 struct ScriptEditor: UIViewRepresentable {
   @Binding var text: String
+  /// The line a problem is on, from 1; marked and scrolled to.
+  var problem: Int?
 
   func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -26,7 +28,7 @@ struct ScriptEditor: UIViewRepresentable {
     view.isFindInteractionEnabled = true
     view.accessibilityLabel = "Script"
     view.text = text
-    ScriptColors.paint(view.textStorage)
+    ScriptColors.paint(view.textStorage, problem: problem)
     return view
   }
 
@@ -34,12 +36,20 @@ struct ScriptEditor: UIViewRepresentable {
     context.coordinator.parent = self
     if view.text != text {
       view.text = text
-      ScriptColors.paint(view.textStorage)
+      ScriptColors.paint(view.textStorage, problem: problem)
+    }
+    if context.coordinator.problem != problem {
+      context.coordinator.problem = problem
+      ScriptColors.paint(view.textStorage, problem: problem)
+      if let problem, let range = ScriptColors.range(of: problem, in: view.text) {
+        view.scrollRangeToVisible(range)
+      }
     }
   }
 
   final class Coordinator: NSObject, UITextViewDelegate {
     var parent: ScriptEditor
+    var problem: Int?
     private var pause: DispatchWorkItem?
 
     init(_ parent: ScriptEditor) { self.parent = parent }
@@ -65,19 +75,35 @@ private enum ScriptColors {
 
   private static let rules: [(NSRegularExpression, UIColor)] = {
     let list: [(String, Color)] = [
-      (#"\b\d+(?:\.\d+)?\b"#, .dWarning),
-      (#"\b[A-Za-z_][A-Za-z0-9_]*(?=\s*\()"#, .dBlue),
-      (#"(?i)\b(?:if|else|elseif|while|for|repeat|until|when|every|wait|return|stop|break|continue|and|or|not|true|false|null|global|var|let)\b"#, .dPurple),
-      (#"\$[A-Za-z_][A-Za-z0-9_]*"#, .dAccent),
-      (#""(?:[^"\\\n]|\\.)*""#, .dSuccess),
-      (#"(?m)(?://|#).*$"#, .dMuted),
+      (#"\b(?:0x[0-9A-Fa-f]+|\d+(?:\.\d+)?(?:ms|s|m|h)?)\b"#, .dSuccess),
+      (#"\b[A-Z][A-Za-z0-9]*(?=\s*\()"#, .dWarning),
+      (#"\b(?:when|do|var|global|permanent|if|then|elseif|else|endif|while|endwhile|repeat|times|endrepeat|cycle|endcycle|break|stop|and|or|not|set|is|contains|end)\b"#, .dBlue),
+      (#"\$[A-Za-z_][A-Za-z0-9_]*"#, .dSky),
+      (#""(?:[^"\\\n]|\\.)*""#, .dHeat),
+      (#"@"[^"\n]*""#, .dAccent),
+      (##"#(?:"[^"\n]*"|\d+)"##, .dAmber),
+      (#"(?m)//.*$"#, .dMuted),
     ]
     return list.compactMap { pattern, color in
       (try? NSRegularExpression(pattern: pattern)).map { ($0, UIColor(color)) }
     }
   }()
 
-  static func paint(_ storage: NSTextStorage) {
+  /// Where a line is, from 1.
+  static func range(of line: Int, in text: String) -> NSRange? {
+    let text = text as NSString
+    var at = 0
+    var number = 1
+    while at < text.length {
+      let range = text.lineRange(for: NSRange(location: at, length: 0))
+      if number == line { return range }
+      at = NSMaxRange(range)
+      number += 1
+    }
+    return nil
+  }
+
+  static func paint(_ storage: NSTextStorage, problem: Int? = nil) {
     let whole = NSRange(location: 0, length: storage.length)
     let text = storage.string
     storage.beginEditing()
@@ -86,6 +112,10 @@ private enum ScriptColors {
       regex.enumerateMatches(in: text, range: whole) { match, _, _ in
         if let range = match?.range { storage.addAttribute(.foregroundColor, value: color, range: range) }
       }
+    }
+    if let problem, let range = range(of: problem, in: text) {
+      let red = UIColor(Color.dDanger).withAlphaComponent(0.25)
+      storage.addAttribute(.backgroundColor, value: red, range: range)
     }
     storage.endEditing()
   }

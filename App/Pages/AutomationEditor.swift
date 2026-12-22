@@ -104,17 +104,15 @@ struct AutomationEditor: View {
 
   @ViewBuilder private var form: some View {
     if let error = draft.rule?.error, !error.isEmpty, !isNew {
-      Label(error, systemImage: "exclamationmark.triangle.fill").font(.subheadline)
-        .foregroundStyle(Color.dWarning).frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14).cardSurface(tint: .dWarning)
+      Banner(text: error, symbol: "exclamationmark.triangle.fill", tint: .dDanger)
     }
-    Card {
-      TextField("Name", text: text("name")).font(.title3.weight(.semibold)).fieldSurface()
-      kinds
-    }
-    settings
-    Card("Script", systemImage: "chevron.left.forwardslash.chevron.right") {
-      ScriptEditor(text: text("script"))
+    TextField("Name", text: text("name")).font(.title3.weight(.semibold))
+      .padding(16).cardSurface()
+    step(1, "What starts it", Rule.tint(kind: kind)) { kinds }
+    step(2, "When it counts", .dBlue) { settings }
+    step(3, "What it does", .dAccent) {
+      if !preview.isEmpty { steps }
+      ScriptEditor(text: text("script"), problem: problemLine)
         .frame(height: 360)
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.dSurfaceAlt))
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -127,6 +125,51 @@ struct AutomationEditor: View {
       }
     }
     if isNew { InfoNote(text: "A new automation is saved switched off. Turn it on in the list.") }
+  }
+
+  private func step<Content: View>(
+    _ number: Int, _ title: String, _ tint: Color, @ViewBuilder content: () -> Content
+  ) -> some View {
+    VStack(alignment: .leading, spacing: 14) {
+      HStack(spacing: 10) {
+        Text("\(number)").font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(.white)
+          .frame(width: 28, height: 28).background(Circle().fill(tint))
+        Text(title).font(.headline).foregroundStyle(Color.dText)
+      }
+      .accessibilityElement(children: .combine)
+      .accessibilityAddTraits(.isHeader)
+      content()
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(16)
+    .cardSurface(tint: tint)
+  }
+
+  private var problemLine: Int? {
+    if let verdict { return verdict.good ? nil : ScriptWords.line(in: verdict.text) }
+    guard !dirty, let error = draft.rule?.error else { return nil }
+    return ScriptWords.line(in: error)
+  }
+
+  /// The actions the script calls, in order, as pictures.
+  private var preview: [String] {
+    let script = fields.str("script")
+    let code = script.replacingOccurrences(of: #"(?m)//.*$"#, with: "", options: .regularExpression)
+    var seen = Set<String>()
+    return code.split { !$0.isLetter }.map(String.init)
+      .filter { ScriptWords.actions[$0] != nil && code.contains($0 + "(") && seen.insert($0).inserted }
+  }
+
+  private var steps: some View {
+    ScrollView(.horizontal, showsIndicators: false) {
+      HStack(spacing: 8) {
+        ForEach(preview, id: \.self) { name in
+          let look = ScriptWords.look(name)
+          FactChip(text: look.title, symbol: look.symbol, tint: look.tint)
+        }
+      }
+    }
+    .animation(.dSmooth, value: preview)
   }
 
   private var kinds: some View {
@@ -172,11 +215,8 @@ struct AutomationEditor: View {
   }
 
   @ViewBuilder private var settings: some View {
-    Card("When", systemImage: "clock") {
-      if kind == "TIMED" {
-        number("Every", "timer", unit: "ms")
-        Text(Self.span(fields.int("timer"))).font(.caption).foregroundStyle(Color.dMuted)
-      }
+    Group {
+      if kind == "TIMED" { SpanPicker(title: "Every", ms: whole("timer")) }
       if kind == "GESTURE" {
         Picker("Gesture", selection: whole("trigger")) {
           ForEach(model.gestures.indices, id: \.self) { i in
@@ -186,10 +226,15 @@ struct AutomationEditor: View {
         Toggle("Keep the touch from the app below", isOn: flag("blockTouch")).tint(Color.dAccent)
       }
       if kind == "BUTTON" {
-        number("Key code", "trigger", unit: "")
+        Picker("Button", selection: knownKey) {
+          Text("Voice button").tag(304)
+          Text("LP button").tag(312)
+          Text("Another key").tag(0)
+        }
+        if knownKey.wrappedValue == 0 { number("Key code", "trigger", unit: "") }
         Toggle("While it is held", isOn: flag("hold")).tint(Color.dAccent)
       }
-      if pressed { number("Check again after", "check", unit: "ms") }
+      if pressed { SpanPicker(title: "Look again after", ms: whole("check")) }
       if !pressed {
         Picker("For", selection: text("section")) {
           Text("Everyone").tag("GENERAL")
@@ -218,11 +263,11 @@ struct AutomationEditor: View {
     }
   }
 
-  private static func span(_ ms: Int) -> String {
-    let seconds = Double(ms) / 1000
-    if seconds < 60 { return "= " + Words.number(seconds, 2) + " seconds" }
-    if seconds < 3600 { return "= " + Words.number(seconds / 60, 1) + " minutes" }
-    return "= " + Words.number(seconds / 3600, 2) + " hours"
+  /// The keys known by name; 0 stands for any other.
+  private var knownKey: Binding<Int> {
+    Binding(
+      get: { [304, 312].contains(fields.int("trigger")) ? fields.int("trigger") : 0 },
+      set: { fields["trigger"] = $0 })
   }
 
   private func number(_ title: String, _ key: String, unit: String) -> some View {
@@ -324,7 +369,7 @@ struct AutomationEditor: View {
     defer { working = false }
     do {
       let answer = try await session.request("automations.save", envelope)
-      model.take(answer)
+      model.take(answer, edited: true)
       Haptic.success()
       session.toast(isNew ? "Saved, switched off" : "Automation saved", .success)
       dismiss()
@@ -337,5 +382,39 @@ struct AutomationEditor: View {
     Haptic.error()
     verdict = Verdict(good: false, text: error.localizedDescription)
     shakes += 1
+  }
+}
+
+/// A length of time as a number and its unit.
+private struct SpanPicker: View {
+  let title: String
+  @Binding var ms: Int
+  @State private var unit = 1000
+
+  private static let units: [(size: Int, name: String)] = [
+    (1, "ms"), (1000, "s"), (60000, "min"), (3_600_000, "h"),
+  ]
+
+  var body: some View {
+    HStack(spacing: 10) {
+      Image(systemName: "timer").foregroundStyle(Color.dBlue).accessibilityHidden(true)
+      Text(title)
+      Spacer(minLength: 4)
+      TextField(
+        title,
+        value: Binding(
+          get: { Double(ms) / Double(unit) }, set: { ms = max(0, Int(($0 * Double(unit)).rounded())) }),
+        format: .number.grouping(.never).precision(.fractionLength(0...3)))
+        .keyboardType(.decimalPad).multilineTextAlignment(.trailing).monospacedDigit()
+        .frame(width: 74).fieldSurface()
+      Picker("Unit", selection: $unit) {
+        ForEach(Self.units, id: \.size) { unit in Text(unit.name).tag(unit.size) }
+      }
+      .labelsHidden()
+    }
+    .onAppear {
+      // The largest unit that shows it as a whole number.
+      unit = Self.units.last { ms >= $0.size && ms.isMultiple(of: $0.size) }?.size ?? 1000
+    }
   }
 }
