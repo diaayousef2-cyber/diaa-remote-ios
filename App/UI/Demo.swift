@@ -30,6 +30,11 @@
       }
       if show == "connection" { router.connection = true }
       if DemoCar.arguments.contains("-demo") { sampleScenes(session.scenes) }
+      if show == "follow" {
+        for (id, name) in [(1, "Speed"), (2, "Power"), (4, "Battery"), (5, "Steering angle")] {
+          SignalInfo(["signal": id, "name": name, "type": "decimal"]).map { session.signals.follow($0, true) }
+        }
+      }
     }
 
     private static func sampleScenes(_ store: SceneStore) {

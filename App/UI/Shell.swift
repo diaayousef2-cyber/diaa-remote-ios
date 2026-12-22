@@ -3,18 +3,18 @@ import UIKit
 
 enum Page: String, CaseIterable, Identifiable, Hashable {
   case home, controls, status, live
-  case charging, trips, destination
-  case scenes, automations
-  case share
-  case logs, maintenance
+  case charging, trips, destination, weather, health, seats
+  case scenes, automations, signals, sounds
+  case themes, share
+  case features, logs, backup, maintenance
   case garage, settings
 
   /// The parts of the sidebar and of More. A new page only needs a case, its group and its words.
   enum Group: String, CaseIterable {
     case main = "Now"
     case car = "Car"
-    case rules = "By itself"
-    case media = "Between phone and car"
+    case rules = "Behaviour"
+    case media = "Pictures and files"
     case tool = "DiaaTool"
     case app = "This app"
   }
@@ -22,10 +22,10 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
   var group: Group {
     switch self {
     case .home, .controls, .status, .live: return .main
-    case .charging, .trips, .destination: return .car
-    case .scenes, .automations: return .rules
-    case .share: return .media
-    case .logs, .maintenance: return .tool
+    case .charging, .trips, .destination, .weather, .health, .seats: return .car
+    case .scenes, .automations, .signals, .sounds: return .rules
+    case .themes, .share: return .media
+    case .features, .logs, .backup, .maintenance: return .tool
     case .garage, .settings: return .app
     }
   }
@@ -48,6 +48,14 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
     case .destination: return "Send destination"
     case .scenes: return "Scenes"
     case .garage: return "Cars & connection"
+    case .weather: return "Weather"
+    case .health: return "Car health"
+    case .seats: return "Seats"
+    case .signals: return "Signals"
+    case .sounds: return "Outside speaker"
+    case .themes: return "Themes"
+    case .features: return "DiaaTool settings"
+    case .backup: return "Backup"
     }
   }
 
@@ -67,6 +75,14 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
     case .destination: return "mappin.and.ellipse"
     case .scenes: return "sparkles.rectangle.stack.fill"
     case .garage: return "door.garage.closed"
+    case .weather: return "cloud.sun.fill"
+    case .health: return "stethoscope"
+    case .seats: return "carseat.left.fill"
+    case .signals: return "waveform.path.ecg"
+    case .sounds: return "speaker.wave.3.fill"
+    case .themes: return "photo.on.rectangle.angled"
+    case .features: return "slider.horizontal.3"
+    case .backup: return "externaldrive.fill"
     }
   }
 
@@ -83,15 +99,25 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
     case .garage: return "Link quality, other cars, pairing"
     case .settings: return "Theme, haptics, notices"
     case .live: return "The car's screen and cameras"
+    case .weather: return "Now, the next hours and warnings"
+    case .health: return "Fault codes, batteries and service"
+    case .seats: return "Saved seats and mirrors"
+    case .signals: return "Any reading of the car, live"
+    case .sounds: return "What the car plays outside"
+    case .themes: return "Moving wallpapers and their playlist"
+    case .features: return "Blind spot, split screen, sleep and more"
+    case .backup: return "Save and bring back DiaaTool"
     case .home, .controls, .status: return ""
     }
   }
 
   var tint: Color {
     switch self {
-    case .home, .controls, .garage: return .dAccent
-    case .status, .trips, .share: return .dBlue
-    case .live, .scenes: return .dPurple
+    case .home, .controls, .garage, .signals, .features: return .dAccent
+    case .status, .trips, .share, .weather, .seats: return .dBlue
+    case .live, .scenes, .themes, .backup: return .dPurple
+    case .health: return .dDanger
+    case .sounds: return .dWarning
     case .charging: return .dSuccess
     case .automations: return .dPurple
     case .destination: return .dDanger
@@ -103,9 +129,11 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
   /// Behind a white symbol, the same in light and dark.
   var vivid: Color {
     switch self {
-    case .home, .controls, .garage: return Color(rgb: 0x138F7C)
-    case .status, .trips, .share: return Color(rgb: 0x2F7FD0)
-    case .live, .scenes, .automations: return Color(rgb: 0x7E57D1)
+    case .home, .controls, .garage, .signals, .features: return Color(rgb: 0x138F7C)
+    case .status, .trips, .share, .weather, .seats: return Color(rgb: 0x2F7FD0)
+    case .live, .scenes, .automations, .themes, .backup: return Color(rgb: 0x7E57D1)
+    case .health: return Color(rgb: 0xC94F4C)
+    case .sounds: return Color(rgb: 0xB8730F)
     case .charging: return Color(rgb: 0x25935A)
     case .destination: return Color(rgb: 0xC94F4C)
     case .maintenance: return Color(rgb: 0xB8730F)
@@ -127,6 +155,7 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
     case .logs: return session.can("logs")
     case .maintenance: return session.can("restart")
     case .destination: return session.can("clipboard")
+    case .weather, .health, .seats, .signals, .sounds, .themes, .features, .backup: return session.can(rawValue)
     }
   }
 }
@@ -337,6 +366,14 @@ struct PageView: View {
     case .destination: DestinationPage()
     case .scenes: ScenesPage()
     case .garage: GaragePage()
+    case .weather: WeatherPage()
+    case .health: HealthPage()
+    case .seats: SeatsPage()
+    case .signals: SignalsPage()
+    case .sounds: SoundsPage()
+    case .themes: ThemesPage()
+    case .features: FeaturesPage()
+    case .backup: BackupPage()
     }
   }
 }

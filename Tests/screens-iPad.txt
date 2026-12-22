@@ -18,3 +18,8 @@ maintenance-dark|dark|maintenance||
 more-pages|light|charging||
 detail|dark|status|detail:battery|
 busy-home|light|||busy
+themes-dark|dark|themes||
+weather-light|light|weather||
+seats-dark|dark|seats||
+health-dark|dark|health||
+features-light|light|features||

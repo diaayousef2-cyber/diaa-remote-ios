@@ -23,6 +23,7 @@
     ]
     /// Seconds until the owner "edits" both panels on the car, once.
     var editing: Double?
+    private let pages = DemoPages()
     private var beating = false
     private var step = 0.0
     /// It does not drive about.
@@ -79,6 +80,11 @@
       var shown = [String: Set<Int>]()
       var told = Set<Int>()
       var charging = false
+      /// Signals being followed, and the health scan under way (none: -1).
+      var signals = [Int]()
+      var following = false
+      var scan = -1, what = ""
+      var gone = false
       init(_ transport: String, write: @escaping (Row, Bool) -> Void, end: @escaping (String) -> Void) {
         self.transport = transport
         self.write = write
@@ -93,7 +99,23 @@
           "transport": peer.transport, "video": peer.transport == "wifi"], false)
     }
 
-    fileprivate func leave(_ peer: Peer) { peers.removeAll { $0 === peer } }
+    fileprivate func leave(_ peer: Peer) {
+      peer.gone = true
+      peers.removeAll { $0 === peer }
+    }
+
+    private func follow(_ peer: Peer, _ step: Int) {
+      guard !peer.gone, !peer.signals.isEmpty else { return peer.following = false }
+      peer.write(DemoData.signalValues(peer.signals, step: step), false)
+      later(1) { [weak self] in self?.follow(peer, step + 1) }
+    }
+
+    private func scan(_ peer: Peer) {
+      guard !peer.gone, (0...24).contains(peer.scan) else { return }
+      peer.write(DemoData.healthEvent(peer.what, step: peer.scan), false)
+      peer.scan += 1
+      later(0.3) { [weak self] in self?.scan(peer) }
+    }
 
     private func later(_ seconds: Double, _ work: @escaping @Sendable () -> Void) { queue.asyncAfter(deadline: .now() + seconds, execute: work) }
 
@@ -142,6 +164,18 @@
         peer.write(["type": "charge", "whole": true, "charge": charge], false)
         answer(type + ".result", ["enabled": charge.flag("enabled"), "target": charge.int("target"), "limitStopped": false, "paused": charge.flag("paused"), "scheduled": false])
       case "car.place": answer(type + ".result", ["lat": 25.1972, "lon": 55.2744, "at": Int(Date().timeIntervalSince1970 * 1000) - 5_400_000, "parked": true])
+      case "signals.watch":
+        peer.signals = row.ints("ids")
+        answer(type + ".result", DemoData.answer(type, row) ?? [:])
+        if !peer.signals.isEmpty, !peer.following {
+          peer.following = true
+          follow(peer, 0)
+        }
+      case "health.scan", "health.cancel":
+        peer.what = row.str("what")
+        peer.scan = type == "health.scan" ? 0 : -1
+        answer(type + ".result", DemoData.answer(type, row) ?? ["started": true])
+        scan(peer)
       case "camera.list":
         answer("cameras", ["cameras": [("avm:1", "Rear", "360"), ("avm:4", "Front", "360"), ("avm:2", "Left", "360"), ("avm:3", "Right", "360"), ("dms", "Driver (infrared)", "cabin")]
           .map { ["id": $0.0, "name": $0.1, "group": $0.2, "width": 1920, "height": 1300] as Row }])
@@ -154,7 +188,7 @@
         answer("result", ["ok": true])
         later(0.05) { peer.end("Unpaired by the device") }
       default:
-        if let body = Self.samples(type, row) { answer(type + ".result", body) } else if type.hasPrefix("clipboard.") || type.hasPrefix("files.") || type.hasPrefix("stream.") || type.hasPrefix("input.") {
+        if let body = pages.answer(type, row) ?? Self.samples(type, row) { answer(type + ".result", body) } else if type.hasPrefix("clipboard.") || type.hasPrefix("files.") || type.hasPrefix("stream.") || type.hasPrefix("input.") {
           if row["id"] != nil { answer("result", ["ok": true, "result": Row()]) }
         } else {
           refuse("unknown_type", "The demo car does not know this")
@@ -164,8 +198,8 @@
 
     private func welcome(_ peer: Peer, _ request: Any?) {
       peer.paired = true
-      var allows = ["controls", "status", "screen", "charging", "restart", "clipboard", "textFiles"]
-      if peer.transport == "wifi" { allows += ["cameras", "trips", "logs", "automations", "files"] }
+      var allows = ["controls", "status", "screen", "charging", "restart", "clipboard", "textFiles", "overview", "weather", "features"]
+      if peer.transport == "wifi" { allows += ["cameras", "trips", "logs", "automations", "files", "themes", "health", "signals", "sounds", "seats", "backup"] }
       var row: Row = [
         "type": "welcome", "device": ["id": device, "name": "Demo", "platform": "ios"] as Row, "allows": allows, "automations": true,
         "video": peer.transport == "wifi", "display": ["width": 1920, "height": 1080, "rotation": 0] as Row,

@@ -43,6 +43,7 @@ struct HomePage: View {
     QuickActions().appearStagger(1)
     DrivingCard(panel: session.status)
     ScenesRow().appearStagger(2)
+    OverviewCards()
     GlanceGrid(panel: session.status).appearStagger(3)
     if let place = session.place { PlaceCard(place: place, name: session.car?.name ?? "Car").appearStagger(4) }
   }
