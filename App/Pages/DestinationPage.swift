@@ -43,7 +43,7 @@ struct Destination: Codable, Identifiable, Equatable {
   }
 }
 
-@MainActor @Observable final class DestinationModel: NSObject, MKLocalSearchCompleterDelegate {
+@MainActor @Observable final class DestinationModel: NSObject, @preconcurrency MKLocalSearchCompleterDelegate {
   static let shared = DestinationModel()
   private static let key = "destinations"
 

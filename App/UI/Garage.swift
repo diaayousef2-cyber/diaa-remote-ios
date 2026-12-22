@@ -440,6 +440,12 @@ private struct FingerprintCard: View {
     }
   }
 
+  private func spoken(_ all: [String]) -> String {
+    let first: String = all.prefix(2).joined(separator: " ")
+    let last: String = all.suffix(2).joined(separator: " ")
+    return "starts with " + first + ", ends with " + last
+  }
+
   var body: some View {
     let all = pieces
     Card {
@@ -448,26 +454,32 @@ private struct FingerprintCard: View {
         .font(.subheadline).foregroundStyle(Color.dMuted)
       LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
         ForEach(all.indices, id: \.self) { i in
-          let key: Bool = i < 2 || i >= all.count - 2
-          Text(all[i])
-            .font(.system(.footnote, design: .monospaced).weight(key ? .bold : .regular))
-            .foregroundStyle(key ? Color.dAccent : Color.dMuted.opacity(0.7))
-            .lineLimit(1).minimumScaleFactor(0.6)
-            .frame(maxWidth: .infinity).padding(.vertical, 9)
-            .background(
-              RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(key ? Color.dAccent.opacity(0.15) : Color.dSurfaceAlt.opacity(0.5)))
+          FingerprintPiece(text: all[i], key: i < 2 || i >= all.count - 2)
         }
       }
       .environment(\.layoutDirection, .leftToRight)
       .accessibilityElement(children: .ignore)
       .accessibilityLabel("Fingerprint")
-      .accessibilityValue(
-        "starts with " + all.prefix(2).joined(separator: " ") + ", ends with "
-          + all.suffix(2).joined(separator: " "))
+      .accessibilityValue(spoken(all))
       Button(action: confirm) { Text("It matches").frame(maxWidth: .infinity) }
         .buttonStyle(PillButtonStyle(prominent: true))
     }
+  }
+}
+
+private struct FingerprintPiece: View {
+  let text: String
+  /// One of those worth comparing.
+  let key: Bool
+  var body: some View {
+    let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+    let back: Color = key ? Color.dAccent.opacity(0.15) : Color.dSurfaceAlt.opacity(0.5)
+    Text(text)
+      .font(.system(.footnote, design: .monospaced).weight(key ? .bold : .regular))
+      .foregroundStyle(key ? Color.dAccent : Color.dMuted)
+      .lineLimit(1).minimumScaleFactor(0.6)
+      .frame(maxWidth: .infinity).padding(.vertical, 9)
+      .background(shape.fill(back))
   }
 }
 

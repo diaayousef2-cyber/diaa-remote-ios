@@ -42,3 +42,40 @@ struct RemoteError: LocalizedError, Equatable {
 
 /// A form's field that is not a number yet.
 struct InvalidField: Error { let key: String }
+
+/// Whether two message values are equal; ordered objects count as objects.
+func same(_ a: Any?, _ b: Any?) -> Bool {
+  func plain(_ value: Any?) -> Any? { (value as? Pack.Pairs).map { Row($0.list, uniquingKeysWith: { $1 }) } ?? value }
+  guard let a = plain(a), let b = plain(b) else { return a == nil && b == nil }
+  if type(of: a) == Bool.self || type(of: b) == Bool.self {
+    return type(of: a) == type(of: b) && a as? Bool == b as? Bool
+  }
+  if let a = a as? String { return a == b as? String }
+  if a is NSNull || b is NSNull { return a is NSNull && b is NSNull }
+  if let a = a as? Row {
+    guard let b = b as? Row, a.count == b.count else { return false }
+    return a.allSatisfy { same($1, b[$0]) }
+  }
+  if let a = a as? [Any] {
+    guard let b = b as? [Any], a.count == b.count else { return false }
+    return zip(a, b).allSatisfy { same($0, $1) }
+  }
+  let x = (a as? Int).map(Double.init) ?? a as? Double, y = (b as? Int).map(Double.init) ?? b as? Double
+  return x != nil && x == y
+}
+
+/// Rows as a table a spreadsheet opens: one column per field, and no text it would run as a formula.
+func csv(_ rows: [Row]) -> String {
+  func quote(_ text: String) -> String {
+    let risky = text.trimmingCharacters(in: .whitespacesAndNewlines).first.map { "=+-@".contains($0) } ?? false
+    return "\"" + (risky ? "'" : "") + text.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+  }
+  func cell(_ value: Any?) -> String {
+    guard let value, !(value is NSNull) else { return "" }
+    if type(of: value) == Bool.self || value is Int || value is Double { return "\(value)" }
+    return quote(value as? String ?? "\(value)")
+  }
+  let keys = Set(rows.flatMap(\.keys)).sorted()
+  let lines = rows.map { row in keys.map { cell(row[$0]) }.joined(separator: ",") }
+  return ([keys.map(quote).joined(separator: ",")] + lines).joined(separator: "\r\n")
+}

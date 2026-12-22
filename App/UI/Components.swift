@@ -454,8 +454,9 @@ private struct ShakeModifier: ViewModifier {
   let trigger: Int
   @Environment(\.accessibilityReduceMotion) private var reduce
   func body(content: Content) -> some View {
-    content.keyframeAnimator(initialValue: CGFloat(0), trigger: trigger) { view, x in
-      view.offset(x: reduce ? 0 : x)
+    let reach: CGFloat = reduce ? 0 : 1
+    return content.keyframeAnimator(initialValue: CGFloat(0), trigger: trigger) { view, x in
+      view.offset(x: x * reach)
     } keyframes: { _ in
       KeyframeTrack {
         LinearKeyframe(CGFloat(8), duration: 0.06)

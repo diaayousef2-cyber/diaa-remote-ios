@@ -73,11 +73,11 @@ final class Player: VideoSink {
   /// The frame on screen, when the system can give it back.
   func snapshot() -> UIImage? {
     guard picture.showing else { return nil }
-    guard #available(iOS 17.4, *), let buffer = renderer.copyDisplayedPixelBuffer() else {
+    guard #available(iOS 17.4, *), let buffer = renderer.displayedPixelBuffer() else {
       return nil
     }
     var image: CGImage?
-    VTCreateCGImageFromCVPixelBuffer(buffer, options: nil, imageOut: &image)
+    buffer.withUnsafeBuffer { _ = VTCreateCGImageFromCVPixelBuffer($0, options: nil, imageOut: &image) }
     return image.map { UIImage(cgImage: $0) }
   }
 

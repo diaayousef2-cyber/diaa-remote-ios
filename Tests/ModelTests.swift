@@ -68,6 +68,9 @@ func modelTests() {
   check(TouchMap.normalized(CGPoint(x: 100, y: 10), in: area, starting: true) == nil)
   equal(TouchMap.normalized(CGPoint(x: 100, y: 10), in: area, starting: false), CGPoint(x: 0.5, y: 0))
 
+  // A table for a spreadsheet.
+  equal(csv([["m": "=2+2", "n": "a\"b"], ["n": 4, "x": NSNull()]]), "\"m\",\"n\",\"x\"\r\n\"'=2+2\",\"a\"\"b\",\r\n,4,")
+
   // Where a car can be.
   var known = Car(id: "c", name: "C", device: "", token: "", pin: "", addresses: ["192.168.1.2"], radio: "")
   check(!known.learn(addresses: []))
