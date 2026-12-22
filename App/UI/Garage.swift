@@ -92,28 +92,19 @@ private struct LinkCard: View {
   var body: some View {
     let link = session.connection
     Card {
-      HStack(spacing: 14) {
-        ZStack {
-          Circle().fill(link.tint.opacity(0.15))
-          Image(systemName: link.symbol)
-            .font(.system(size: 22, weight: .semibold))
-            .foregroundStyle(link.tint)
-            .contentTransition(.symbolEffect(.replace))
+      LinkPicture(link: link)
+      VStack(spacing: 4) {
+        Text(session.car?.name ?? "Car").font(.title3.weight(.bold)).foregroundStyle(Color.dText)
+        HStack(spacing: 7) {
+          StatusDot(color: link.tint, pulsing: link.busy)
+          Text(link.words).font(.subheadline).foregroundStyle(Color.dMuted).contentTransition(.opacity)
         }
-        .frame(width: 54, height: 54)
-        VStack(alignment: .leading, spacing: 3) {
-          Text(session.car?.name ?? "Car").font(.headline).foregroundStyle(Color.dText)
-          HStack(spacing: 7) {
-            StatusDot(color: link.tint, pulsing: link.busy)
-            Text(link.words).font(.subheadline).foregroundStyle(Color.dMuted)
-              .contentTransition(.opacity)
-          }
-        }
-        Spacer(minLength: 0)
       }
+      .frame(maxWidth: .infinity)
+      .accessibilityElement(children: .combine)
       if session.online { LinkQuality().transition(.opacity) }
       HStack {
-        Text(hint).font(.footnote).foregroundStyle(Color.dMuted)
+        Label(hint, systemImage: "arrow.left.arrow.right").font(.footnote).foregroundStyle(Color.dMuted)
         Spacer(minLength: 8)
         Button(session.online ? "Disconnect" : "Cancel") { session.disconnect() }
           .buttonStyle(PillButtonStyle(tint: .dDanger))
@@ -123,46 +114,113 @@ private struct LinkCard: View {
 
   private var hint: String {
     switch session.connection {
-    case .online(.wifi): return "Changes to Bluetooth by itself when Wi-Fi is out of reach."
-    case .online(.bluetooth): return "Changes to Wi-Fi by itself as soon as the car is on the same network."
-    default: return "Wi-Fi and Bluetooth are tried by themselves."
+    case .online(.wifi): return "Bluetooth takes over by itself"
+    case .online(.bluetooth): return "Wi-Fi takes over by itself"
+    default: return "Trying Wi-Fi and Bluetooth"
     }
+  }
+}
+
+/// The phone, the car, and what runs between them.
+private struct LinkPicture: View {
+  let link: Connection
+
+  private var live: Bool {
+    if case .online = link { return true }
+    return false
+  }
+
+  var body: some View {
+    HStack(spacing: 10) {
+      end("iphone")
+      FlowDots(active: live || link.busy, tint: link.tint, count: 4)
+      Image(systemName: link.symbol)
+        .font(.system(size: 18, weight: .bold))
+        .foregroundStyle(link.tint)
+        .contentTransition(.symbolEffect(.replace))
+        .frame(width: 44, height: 44)
+        .background(Circle().fill(link.tint.opacity(0.16)))
+        .overlay(Circle().strokeBorder(link.tint.opacity(live ? 0.7 : 0.25), lineWidth: 1.5))
+      FlowDots(active: live, tint: live ? link.tint : .dMuted, count: 4)
+      end("car.fill")
+    }
+    .animation(.dSmooth, value: link)
+    .padding(.vertical, 4)
+    .accessibilityHidden(true)
+  }
+
+  private func end(_ symbol: String) -> some View {
+    Image(systemName: symbol)
+      .font(.system(size: 24, weight: .semibold))
+      .foregroundStyle(live ? Color.dText : Color.dMuted)
+      .frame(width: 58, height: 58)
+      .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.dSurfaceAlt))
   }
 }
 
 private struct LinkQuality: View {
   @Environment(Session.self) private var session
+  /// The last delays, only while this is on screen.
+  @State private var delays: [Int] = []
 
-  var body: some View {
-    HStack(spacing: 0) {
-      figure("Delay", session.roundTrip.map { "\($0) ms" } ?? "–", tint: delayTint)
-      Divider().frame(height: 30)
-      figure("Received", Self.size(session.bytesReceived), tint: .dText)
-      Divider().frame(height: 30)
-      figure("Sent", Self.size(session.bytesSent), tint: .dText)
-    }
-    .padding(.vertical, 10)
-    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.dSurfaceAlt.opacity(0.6)))
-  }
-
-  private var delayTint: Color {
-    guard let ms = session.roundTrip else { return .dMuted }
+  static func tint(_ ms: Int?) -> Color {
+    guard let ms else { return .dMuted }
     return ms < 80 ? .dSuccess : ms < 250 ? .dWarning : .dDanger
   }
 
-  private func figure(_ name: String, _ value: String, tint: Color) -> some View {
-    VStack(spacing: 2) {
-      Text(value).font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(tint)
-        .contentTransition(.numericText())
-      Text(name).font(.caption2).foregroundStyle(Color.dMuted)
+  var body: some View {
+    VStack(spacing: 12) {
+      HStack(alignment: .bottom) {
+        VStack(alignment: .leading, spacing: 1) {
+          RollingText(
+            text: session.roundTrip.map { "\($0) ms" } ?? "–", size: 24, color: Self.tint(session.roundTrip))
+          Text("Delay").font(.caption2).foregroundStyle(Color.dMuted)
+        }
+        Spacer()
+        DelayBars(delays: delays)
+      }
+      HStack(spacing: 10) {
+        traffic("Received", session.bytesReceived, "arrow.down", .dBlue)
+        traffic("Sent", session.bytesSent, "arrow.up", .dPurple)
+      }
     }
-    .frame(maxWidth: .infinity)
-    .animation(.dSmooth, value: value)
-    .accessibilityElement(children: .combine)
+    .padding(12)
+    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.dSurfaceAlt.opacity(0.6)))
+    .onChange(of: session.bytesReceived) { _, _ in
+      guard let ms = session.roundTrip else { return }
+      withAnimation(.dSnappy) { delays = Array((delays + [ms]).suffix(24)) }
+    }
   }
 
-  static func size(_ bytes: Int) -> String {
-    ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .binary)
+  private func traffic(_ name: String, _ bytes: Int, _ symbol: String, _ tint: Color) -> some View {
+    HStack(spacing: 8) {
+      Image(systemName: symbol).font(.caption.weight(.bold)).foregroundStyle(tint)
+        .frame(width: 26, height: 26).background(Circle().fill(tint.opacity(0.16)))
+      VStack(alignment: .leading, spacing: 0) {
+        Text(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .binary))
+          .font(.footnote.weight(.semibold).monospacedDigit()).foregroundStyle(Color.dText)
+          .contentTransition(.numericText())
+        Text(name).font(.caption2).foregroundStyle(Color.dMuted)
+      }
+      Spacer(minLength: 0)
+    }
+    .animation(.dSmooth, value: bytes)
+    .accessibilityElement(children: .combine)
+  }
+}
+
+private struct DelayBars: View {
+  let delays: [Int]
+  var body: some View {
+    let top: Double = Double(max(60, delays.max() ?? 60))
+    HStack(alignment: .bottom, spacing: 3) {
+      ForEach(delays.indices, id: \.self) { i in
+        Capsule().fill(LinkQuality.tint(delays[i]))
+          .frame(width: 4, height: max(4, 34 * Double(delays[i]) / top))
+      }
+    }
+    .frame(height: 34, alignment: .bottom)
+    .accessibilityHidden(true)
   }
 }
 

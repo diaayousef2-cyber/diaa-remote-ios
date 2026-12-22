@@ -154,7 +154,7 @@
         answer("result", ["ok": true])
         later(0.05) { peer.end("Unpaired by the device") }
       default:
-        if let body = Self.samples(type) { answer(type + ".result", body) } else if type.hasPrefix("clipboard.") || type.hasPrefix("files.") || type.hasPrefix("stream.") || type.hasPrefix("input.") {
+        if let body = Self.samples(type, row) { answer(type + ".result", body) } else if type.hasPrefix("clipboard.") || type.hasPrefix("files.") || type.hasPrefix("stream.") || type.hasPrefix("input.") {
           if row["id"] != nil { answer("result", ["ok": true, "result": Row()]) }
         } else {
           refuse("unknown_type", "The demo car does not know this")
@@ -355,37 +355,23 @@
       run()
     }
 
-    private static func samples(_ type: String) -> Row? {
-      let now = Int(Date().timeIntervalSince1970 * 1000), hour = 3_600_000
-      func trip(_ id: Int, _ ago: Int, _ km: Double, _ kwh: Double, _ fuel: Double, _ from: String, _ to: String) -> Row {
-        let minutes = Int(km * 1.6) + 4
-        return [
-          "id": id, "start": now - ago * hour, "end": now - ago * hour + minutes * 60_000, "duration": minutes * 60_000, "km": km, "kwh": kwh,
-          "fuel": fuel, "parked": 0, "socStart": 80, "socEnd": 80 - Int(kwh * 3.5), "cost": kwh * 0.3 + fuel * 2.9, "currency": "AED", "from": from, "to": to,
-        ]
+    /// What the pages ask for: a full life, or with "-empty" a car nothing was ever done with.
+    private static func samples(_ type: String, _ request: Row) -> Row? {
+      if arguments.contains("-empty") {
+        switch type {
+        case "trips.get", "trips.places", "charging.history", "logs.activity", "automations.list", "files.list":
+          return ["rows": [], "next": 0, "newest": 0, "active": true, "gestures": [], "totals": Row(), "live": NSNull(), "nextTime": NSNull(), "nextId": NSNull()]
+        case "trips.range": return Row()
+        case "logs.system": return ["text": ""]
+        default: break
+        }
       }
-      switch type {
-      case "trips.get":
-        return ["rows": [trip(9, 3, 18.4, 3.1, 0, "Home", "Office"), trip(8, 14, 21.2, 3.6, 0, "Office", "Home"), trip(7, 30, 142.6, 12.8, 4.1, "Home", "Beach"), trip(6, 52, 6.3, 1.2, 0, "Mall", "Home")],
-          "live": NSNull(), "nextTime": NSNull(), "nextId": NSNull(),
-          "totals": ["drives": 4, "parked": 0, "duration": 5 * hour, "km": 188.5, "kwh": 20.7, "fuel": 4.1] as Row]
-      case "trips.detail":
-        var line = [Int]()
-        for i in 0..<60 { line += [25_100_000 + i * 1_900, 55_160_000 + Int(9_000 * sin(Double(i) / 9)) + i * 1_700] }
-        var row = trip(9, 3, 18.4, 3.1, 0, "Home", "Office")
-        for (key, value) in ["route": [], "moving": 29 * 60_000, "stopped": 4 * 60_000, "maxSpeed": 118, "climb": 42, "descent": 38, "note": "", "editable": true, "routeE6": [line]] as Row { row[key] = value }
-        return row
-      case "trips.places": return ["rows": [["id": 1, "name": "Home", "lat": 25.1, "lon": 55.16, "radius": 80] as Row, ["id": 2, "name": "Office", "lat": 25.21, "lon": 55.26, "radius": 100] as Row]]
-      case "charging.history": return ["rows": [["time": now - hour, "ok": true, "text": "Charging started, limit 80%"] as Row, ["time": now - 20 * hour, "ok": true, "text": "Held at 80%"] as Row]]
-      case "logs.activity":
-        return ["rows": [("INFO", "Remote", "iPhone connected over wifi"), ("INFO", "Automation", "Welcome light ran"), ("WARN", "Signals", "Tyre sensor RL silent for 60 s"), ("INFO", "Charging", "Held at 80%")]
-          .enumerated().map { i, line in ["time": now - i * 700_000, "level": line.0, "source": line.1, "text": line.2] as Row }, "next": 0, "newest": 40, "generation": "demo"]
-      case "automations.list":
-        return ["rows": [("Fold mirrors when locked", true), ("Cool the cabin at 35°", true), ("Night theme after sunset", false)].enumerated().map { i, rule in
-          ["automation": i + 1, "name": rule.0, "kind": "EVENT", "section": "AUTOMATIONS", "runWhen": "CHANGE", "enabled": rule.1, "running": false, "tracksDone": false, "done": false, "error": "", "triggerName": ""] as Row
-        }, "next": 0, "gestures": [], "active": true]
-      default: return nil
+      if type == "trips.places" {
+        return ["rows": [("Home", 25.1, 55.16, 80), ("Office", 25.21, 55.26, 100)].enumerated().map { i, place in
+          ["id": i + 1, "name": place.0, "lat": place.1, "lon": place.2, "radius": place.3] as Row
+        }]
       }
+      return DemoData.answer(type, request)
     }
   }
 

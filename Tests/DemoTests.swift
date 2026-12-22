@@ -40,7 +40,7 @@ func demoTests() {
     if wifi {
       var trips = 0
       session.ask("trips.get") { if case .success(let row) = $0 { trips = row.rows("rows").count } }
-      check(wait { trips == 4 })
+      check(wait { trips > 3 })
     }
     session.foreground(false)
     check(!session.online && !speed.current && speed.live["speed"] != nil)

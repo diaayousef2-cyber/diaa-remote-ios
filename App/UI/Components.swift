@@ -493,7 +493,12 @@ private struct NeedsWiFi: ViewModifier {
   let session: Session
   @Environment(Router.self) private var router: Router?
 
-  private var ready: Bool { session.connection == .online(.wifi) }
+  @State private var seen = false
+
+  /// A page that was open stays through a short loss of the link, with its place and what was typed.
+  private var ready: Bool {
+    session.connection == .online(.wifi) || (seen && session.connection.busy)
+  }
 
   func body(content: Content) -> some View {
     ZStack {
@@ -515,6 +520,7 @@ private struct NeedsWiFi: ViewModifier {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .animation(.dSmooth, value: ready)
+    .onChange(of: ready, initial: true) { _, now in seen = now }
   }
 }
 

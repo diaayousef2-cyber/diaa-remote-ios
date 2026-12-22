@@ -14,5 +14,7 @@ share-light|light|share||
 scenes-light|light|scenes||
 automations-light|light|automations||
 logs-light|light|logs||
+maintenance-dark|dark|maintenance||
+more-pages|light|charging||
 detail|dark|status|detail:battery|
 busy-home|light|||busy

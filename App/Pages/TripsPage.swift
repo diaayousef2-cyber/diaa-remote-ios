@@ -49,6 +49,11 @@ struct TripsPage: View {
       }
     }
     .onAppear { model.use(session) }
+    #if DEBUG
+      .onChange(of: model.trips.count) { _, count in
+        if let id = Demo.after("trip").flatMap(Int.init), count > 0 { open = id }
+      }
+    #endif
   }
 
   private var export: ExportText {

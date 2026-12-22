@@ -30,6 +30,9 @@ destination-light|light|destination||
 home-bottom|dark|home|bottom|
 charging-bottom|dark|charging|bottom|
 trips-bottom|dark|trips|bottom|
+share-bottom|dark|share|bottom|
+automations-bottom|light|automations|bottom|
+logs-bottom|dark|logs|bottom|
 settings-bottom|dark|settings|bottom|
 status-driving|dark|status|scroll:Driving|
 status-doors|dark|status|scroll:Doors & windows|
@@ -42,6 +45,15 @@ detail-speed|dark|status|detail:speed|
 detail-tyres|light|status|detail:tyres|
 connection|light||connection|
 scene-editor|dark|scenes|editor|
+trip|dark|trips|trip:9|wait4
+trip-light|light|trips|trip:9|wait4
+rule|dark|automations|rule:9|wait4
+# Before anything was ever done with it.
+empty-trips|dark|trips||empty
+empty-automations|light|automations||empty
+empty-logs|dark|logs||empty
+empty-share|light|share||empty
+empty-charging|dark|charging||empty
 # A car that wants attention, and one never seen before.
 busy-home|dark|||busy
 busy-status|light|status||busy

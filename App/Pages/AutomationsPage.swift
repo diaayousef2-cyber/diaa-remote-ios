@@ -270,6 +270,12 @@ struct AutomationsPage: View {
       }
     }
     .sheet(item: $editing) { draft in AutomationEditor(draft: draft, model: model) }
+    #if DEBUG
+      .onChange(of: model.rules.count) { _, _ in
+        guard let id = Demo.after("rule").flatMap(Int.init) else { return }
+        editing = model.rules.first { $0.id == id }.map { RuleDraft($0) }
+      }
+    #endif
     .asks($question)
     .task(id: "\(search) \(session.online)") {
       if !search.isEmpty { try? await Task.sleep(for: .milliseconds(350)) }
