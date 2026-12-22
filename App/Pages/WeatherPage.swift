@@ -27,6 +27,11 @@ struct WeatherPage: View {
           SkeletonGrid(count: 1, height: 240)
           SkeletonGrid(count: 4, height: 110)
         }
+        if session.can("features") && !report.isEmpty {
+          CardTitle(title: "Settings", systemImage: "slider.horizontal.3")
+            .frame(maxWidth: .infinity, alignment: .leading)
+          FeatureRows(section: "weather")
+        }
       }
       .pageColumn(860)
       .animation(.dSmooth, value: report.int("updatedAt"))
@@ -115,7 +120,6 @@ struct WeatherPage: View {
       }
     }
     if report.has("air") { AirCard(air: report.obj("air")) }
-    if session.can("features") { FeatureRows(section: "weather") }
     footer
   }
 
