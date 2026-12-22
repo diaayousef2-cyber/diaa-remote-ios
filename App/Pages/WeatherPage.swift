@@ -115,6 +115,7 @@ struct WeatherPage: View {
       }
     }
     if report.has("air") { AirCard(air: report.obj("air")) }
+    if session.can("features") { FeatureRows(section: "weather") }
     footer
   }
 

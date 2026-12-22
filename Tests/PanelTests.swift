@@ -495,4 +495,15 @@ func panelTests() {
     link.say(["type": "error", "re": link.last("health.scan").int("id"), "code": "failed", "message": "The car sleeps"])
     check(health.progress == nil && health.ended?.message == "The car sleeps")
   }
+  // The demo's answers for the pages are messages the real wire takes.
+  do {
+    for type in ["weather.get", "health.get", "signals.search", "signals.info", "signals.watch", "backup.export"] {
+      let answer = DemoData.answer(type, ["signal": 5, "ids": [1, 2], "part": "all"])
+      check(answer.flatMap { try? Pack.encode($0) } != nil, type)
+    }
+    check(CompanionItem(DemoData.answer("backup.export", [:])!) != nil)
+    equal(DemoData.answer("signals.search", [:])!.rows("rows").compactMap(SignalInfo.init).count, 12)
+    equal(DemoData.signalValues([1, 10, 99], step: 3).rows("values").count, 2)
+    equal(DemoData.healthEvent("all", step: 24).str("type"), "health.done")
+  }
 }

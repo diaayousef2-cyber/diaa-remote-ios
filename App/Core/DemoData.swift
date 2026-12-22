@@ -28,6 +28,16 @@
         let dvr = request.str("source") == "dvr"
         return ["result": ["rows": files(dvr), "next": 0, "configured": true] as Row]
       case "files.thumb": return thumb(request.str("item"))
+      case "weather.get": return weather
+      case "weather.refresh": return ["started": true]
+      case "health.get": return health
+      case "health.scan": return ["started": true]
+      case "health.cancel": return ["ok": true]
+      case "signals.search": return search(request)
+      case "signals.info": return info(request.int("signal"))
+      case "signals.watch": return ["watching": (request["ids"] as? [Any])?.count ?? 0]
+      case "backup.export":
+        return ["item": "00000000-0000-4000-8000-0000000000b1", "name": "DiaaTool-backup.zip", "size": 0]
       default: return nil
       }
     }
@@ -234,6 +244,182 @@
         let at = Date().addingTimeInterval(Double(i - 60) * 47)
         return format.string(from: at) + "  1243  1290 " + list[(i * i) % list.count]
       }.joined(separator: "\n")
+    }
+
+    // MARK: weather
+
+    private static var weather: Row {
+      let zone = TimeZone.current, day = 24 * hour
+      let codes: [(String, String, Int)] = [
+        ("sun", "Clear", 0), ("partly", "Partly cloudy", 2), ("rain", "Light rain", 61), ("storm", "Thunderstorm", 95), ("cloud", "Overcast", 3),
+      ]
+      let top = now / hour * hour
+      func hourly(_ i: Int) -> Row {
+        let code = codes[i < 6 ? 1 : i < 12 ? 2 : i < 15 ? 3 : i < 20 ? 4 : 0]
+        let wet = code.0 == "rain" ? 70 : code.0 == "storm" ? 90 : 5
+        let heat = 29 + 6 * sin(Double(i) / 4)
+        return [
+          "at": top + i * hour, "temperature": tenth(heat), "code": code.2, "family": code.0, "text": code.1,
+          "feelsLike": tenth(heat + 2), "humidity": 48 + i % 20, "pressure": 1009, "wind": 4.6, "windFrom": 305,
+          "gust": 9.2, "cloud": 35, "uv": 7.4, "rain": wet > 50 ? 1.2 : 0, "rainChance": wet, "visibility": 9400,
+        ]
+      }
+      let format = DateFormatter()
+      format.locale = Locale(identifier: "en_US_POSIX")
+      format.dateFormat = "yyyy-MM-dd"
+      let midnight = Int(Calendar.current.startOfDay(for: Date()).timeIntervalSince1970 * 1000)
+      let days = (0..<8).map { i -> Row in
+        let code = codes[(i + 1) % codes.count]
+        return [
+          "day": format.string(from: Date().addingTimeInterval(Double(i) * 86400)), "min": 22 + i % 3,
+          "max": 33 + (i * 5) % 7, "code": code.2, "family": code.0, "text": code.1, "uv": 7,
+          "rainChance": code.0 == "rain" ? 65 : code.0 == "storm" ? 90 : 0, "wind": 5, "windFrom": 300,
+          "sunrise": midnight + i * day + 6 * hour + 12 * minute, "sunset": midnight + i * day + 18 * hour + 41 * minute,
+        ]
+      }
+      let alert: Row = [
+        "kind": "storm", "severity": 2, "at": top + 12 * hour, "title": "Thunderstorm this evening",
+        "detail": "Strong gusts and hail are possible for about two hours.",
+      ]
+      return [
+        "enabled": true, "busy": false, "updatedAt": now - 14 * minute, "nextAt": now + 46 * minute, "place": "Marina",
+        "position": "GPS", "source": "Demo", "attribution": "Sample data", "zone": zone.identifier, "now": hourly(0),
+        "hours": (0..<24).map(hourly), "days": days, "alerts": [alert],
+        "air": ["us": 88, "european": 46, "pm25": 27, "pm10": 61] as Row,
+      ]
+    }
+
+    // MARK: car health
+
+    private static func fault(_ code: String, _ state: String, _ text: String, lamp: Bool = false, sure: String = "exact") -> Row {
+      let status = state == "active" ? "Failed in this drive" : "Seen earlier"
+      return ["code": code, "state": state, "lamp": lamp, "status": status, "text": text, "sure": sure]
+    }
+
+    private static let units: [(String, String, [Row])] = [
+      ("7E7", "Battery management", [
+        fault("P1A10", "active", "Cell temperature sensor: signal out of range", lamp: true),
+        fault("U0110", "stored", "Lost communication with the inverter"),
+      ]),
+      ("7A6", "Front radar", [fault("C1A67", "pending", "Radar blocked or dirty", sure: "variant")]),
+      ("720", "Instrument cluster", []), ("7E0", "Engine control", []), ("7E1", "Motor controller front", []),
+      ("7E2", "Motor controller rear", []), ("760", "ABS and ESP", []), ("730", "Power steering", []),
+      ("737", "Airbag", []), ("740", "Body control", []), ("744", "Climate control", []), ("750", "Tyre pressure", []),
+      ("752", "Door module front left", []), ("753", "Door module front right", []), ("770", "Infotainment", []),
+      ("772", "On-board charger", []), ("774", "Tailgate", []), ("7C6", "Parking assist", []), ("7D0", "Telematics", []),
+    ]
+
+    private static func line(_ label: String, _ value: String, _ warn: Bool = false) -> Row {
+      ["label": label, "value": value, "warn": warn]
+    }
+
+    private static func tyre(_ wheel: String, _ sensor: String, _ kpa: Int?) -> Row {
+      var row: Row = ["wheel": wheel, "sensor": sensor, "heard": kpa != nil]
+      if let kpa { row["kpa"] = kpa }
+      return row
+    }
+
+    private static var health: Row {
+      let modules = units.map { unit -> Row in
+        var row: Row = ["module": unit.0, "name": unit.1, "answered": unit.0 != "7D0", "codes": unit.2]
+        if unit.0 == "7D0" { row["why"] = "Asleep" }
+        return row
+      }
+      let packs = (0..<18).map { i -> [Row] in
+        let volts = 3.302 + 0.004 * sin(Double(i) * 1.7) - (i == 11 ? 0.03 : 0)
+        return [
+          line("Lowest cell", String(format: "%.3f V", volts), i == 11),
+          line("Highest cell", String(format: "%.3f V", volts + 0.006)), line("Temperature", "\(29 + i % 4) °C"),
+        ]
+      }
+      let names = ["ADB", "Storage", "Memory", "Signals service", "Bluetooth", "Wi-Fi", "Cameras", "Clock", "Permissions"]
+      let checks = names.map { ["check": $0.lowercased(), "name": $0, "failing": $0 == "Storage"] as Row }
+      let lines = [
+        line("State of health", "98.6 %"), line("Cell spread", "36 mV", true), line("Pack voltage", "594.2 V"),
+        line("Insulation", "4.8 MΩ"), line("Highest temperature", "33 °C"), line("Cycles", "142"),
+      ]
+      let sensors = [
+        tyre("Front left", "3F2A91C0", 252), tyre("Front right", "3F2A91D4", 250), tyre("Rear left", "3F2A9212", 196),
+        tyre("Rear right", "3F2A92FE", nil),
+      ]
+      return [
+        "running": false, "asleep": false, "scan": ["at": now - 3 * hour, "modules": modules] as Row,
+        "headUnit": ["at": now - 26 * hour, "failing": 1, "checks": checks] as Row,
+        "battery": ["at": now - 50 * minute, "answered": true, "lines": lines, "modules": packs] as Row,
+        "tyres": ["at": now - 50 * minute, "sensors": sensors] as Row, "service": ["days": 143, "km": 6320] as Row,
+      ]
+    }
+
+    /// The live messages of a running check, `step` from 0; the 24th is its end.
+    static func healthEvent(_ what: String, step: Int) -> Row {
+      guard step < 24 else { return ["type": "health.done", "ok": true, "message": "3 codes in 2 control units"] }
+      return ["type": "health.progress", "job": what, "done": step, "total": 24, "what": units[step % units.count].1]
+    }
+
+    // MARK: signals
+
+    private static let signals: [(Int, String, String, String, Int)] = [
+      (1, "Speed", "1012/841", "decimal", 1), (2, "Battery level", "1014/1145", "decimal", 2),
+      (3, "Cabin temperature", "1000/501", "decimal", 3), (4, "Motor power", "1012/900", "decimal", 1),
+      (5, "Gear", "1011/555", "whole", 1), (6, "Front left door", "1001/300", "whole", 4),
+      (7, "Tyre pressure rear left", "1016/947", "whole", 4), (8, "Charging state", "1009/102", "whole", 2),
+      (9, "Fan speed", "1000/502", "whole", 3), (10, "Song title", "app:media", "text", 5),
+      (11, "Volume", "1002/12", "whole", 5), (12, "Screen brightness", "1003/7", "whole", 5),
+    ]
+    private static let groups = [
+      (1, "Driving"), (2, "Battery and charging"), (3, "Climate"), (4, "Doors and tyres"), (5, "Sound and screen"),
+    ]
+
+    private static func search(_ request: Row) -> Row {
+      let text = request.str("text").lowercased(), group = request.int("group")
+      let found = signals.filter { (text.isEmpty || $0.1.lowercased().contains(text)) && (group == 0 || $0.4 == group) }
+      let rows = found.map { ["signal": $0.0, "name": $0.1, "address": $0.2, "type": $0.3, "writable": false] as Row }
+      var out: Row = ["rows": rows]
+      if text.isEmpty && group == 0 {
+        out["groups"] = groups.map { g in
+          ["group": g.0, "name": g.1, "count": signals.filter { $0.4 == g.0 }.count] as Row
+        }
+      }
+      return out
+    }
+
+    private static func info(_ id: Int) -> Row? {
+      guard let signal = signals.first(where: { $0.0 == id }) else { return nil }
+      var row: Row = [
+        "signal": id, "name": signal.1, "catalogName": signal.1, "address": signal.2, "type": signal.3, "writable": false,
+        "states": [Row](), "groups": groups.filter { $0.0 == signal.4 }.map { $0.1 },
+      ]
+      let states: [Int: [String]] = [5: ["", "P", "R", "N", "D"], 6: ["Closed", "Open"], 8: ["Idle", "Charging", "Stopped"]]
+      if let names = states[id] {
+        let named = names.enumerated().filter { !$0.element.isEmpty }
+        row["states"] = named.map { ["value": $0.offset, "name": $0.element] as Row }
+      }
+      if id == 1 { row["range"] = [0, 220] }
+      return row
+    }
+
+    /// The live message for the watched signals, `step` seconds after they were asked for.
+    static func signalValues(_ ids: [Int], step: Int) -> Row {
+      let t = Double(step)
+      let rows = ids.filter { id in signals.contains { $0.0 == id } }.map { id -> Row in
+        let value: Any
+        switch id {
+        case 1: value = tenth(62 + 24 * sin(t / 7))
+        case 2: value = tenth(64.5 - t / 30)
+        case 3: value = tenth(23.5 + sin(t / 20))
+        case 4: value = tenth(40 * cos(t / 7))
+        case 5: value = 4
+        case 6: value = step / 15 % 2
+        case 7: value = 247 + step / 9 % 3
+        case 8: value = 0
+        case 9: value = 3 + step / 12 % 3
+        case 10: value = step / 20 % 2 == 0 ? "Night drive" : "Coast road"
+        case 11: value = 14
+        default: value = 70 + step / 8 % 5
+        }
+        return ["signal": id, "value": value]
+      }
+      return ["type": "signals.values", "values": rows]
     }
 
     // MARK: files
