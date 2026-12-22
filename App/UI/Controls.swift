@@ -82,7 +82,9 @@ struct ControlsPage: View {
       PanelBanner(panel: panel)
       ForEach(sections) { section in
         let open: Bool = !folded.contains(section.id)
-        SectionHeader(section: section, open: open) {
+        SectionHeader(section: section, open: open, spot: { up in
+          show(spotted.heading(section.id, up, among: sections))
+        }) {
           withAnimation(.dSmooth) {
             if open { folded.insert(section.id) } else { folded.remove(section.id) }
           }
@@ -90,14 +92,15 @@ struct ControlsPage: View {
         .id(section.id)
         if open {
           TileGrid(items: section.items, panel: panel, owner: "controls.\(section.id)") { shown in
-            let first: Int? = spotted.note(section.id, shown, among: sections)
-            if first != current { current = first }
+            show(spotted.note(section.id, shown, among: sections))
           }
           .transition(.opacity)
         }
       }
     }
   }
+
+  private func show(_ section: Int?) { if section != current { current = section } }
 
   @ViewBuilder private var results: some View {
     let found = matches
@@ -112,11 +115,23 @@ struct ControlsPage: View {
 /// Tiles on screen per section; kept outside the view so that scrolling redraws nothing.
 final class Spotted {
   private var count: [Int: Int] = [:]
+  /// Headings on screen, and whether they are up at the bar already.
+  private var headings: [Int: Bool] = [:]
 
-  /// The first of these sections that has something on screen, after one more or one less.
   func note(_ section: Int, _ shown: Bool, among sections: [PanelSection]) -> Int? {
     count[section, default: 0] += shown ? 1 : -1
-    return sections.first { (count[$0.id] ?? 0) > 0 }?.id
+    return first(sections)
+  }
+
+  func heading(_ section: Int, _ up: Bool?, among sections: [PanelSection]) -> Int? {
+    headings[section] = up
+    return first(sections)
+  }
+
+  /// The section being read: the last one whose heading reached the bar, else the first with a tile on
+  /// screen (the rows above it still lie under the bar).
+  private func first(_ sections: [PanelSection]) -> Int? {
+    sections.last { headings[$0.id] == true }?.id ?? sections.first { (count[$0.id] ?? 0) > 0 }?.id
   }
 }
 
@@ -199,6 +214,8 @@ struct PanelBanner: View {
 struct SectionHeader: View {
   let section: PanelSection
   let open: Bool
+  /// Whether it is up at the bar; nil once it left the screen.
+  let spot: (Bool?) -> Void
   let toggle: () -> Void
   var body: some View {
     Button(action: toggle) {
@@ -214,6 +231,8 @@ struct SectionHeader: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(PressableStyle(scale: 0.99))
+    .onGeometryChange(for: Bool.self) { $0.frame(in: .global).minY < 230 } action: { spot($0) }
+    .onDisappear { spot(nil) }
     .accessibilityAddTraits(.isHeader)
     .accessibilityValue(open ? "Expanded" : "Collapsed")
   }

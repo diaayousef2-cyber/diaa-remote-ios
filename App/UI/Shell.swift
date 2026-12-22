@@ -3,7 +3,7 @@ import UIKit
 
 enum Page: String, CaseIterable, Identifiable, Hashable {
   case home, controls, status, live
-  case charging, trips, destination, weather, health, seats
+  case talk, charging, trips, destination, weather, health, seats
   case scenes, automations, signals, sounds
   case themes, share
   case features, logs, backup, maintenance
@@ -22,7 +22,7 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
   var group: Group {
     switch self {
     case .home, .controls, .status, .live: return .main
-    case .charging, .trips, .destination, .weather, .health, .seats: return .car
+    case .talk, .charging, .trips, .destination, .weather, .health, .seats: return .car
     case .scenes, .automations, .signals, .sounds: return .rules
     case .themes, .share: return .media
     case .features, .logs, .backup, .maintenance: return .tool
@@ -38,6 +38,7 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
     case .controls: return "Controls"
     case .status: return "Status"
     case .live: return "Live"
+    case .talk: return "Talk"
     case .charging: return "Charging"
     case .share: return "Share"
     case .trips: return "Trips"
@@ -65,6 +66,7 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
     case .controls: return "switch.2"
     case .status: return "gauge.with.dots.needle.67percent"
     case .live: return "play.rectangle.fill"
+    case .talk: return "mic.fill"
     case .charging: return "bolt.car.fill"
     case .share: return "arrow.up.arrow.down.circle.fill"
     case .trips: return "point.topleft.down.to.point.bottomright.curvepath.fill"
@@ -100,6 +102,7 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
     case .garage: return "Link quality, other cars, pairing"
     case .settings: return "Theme, haptics, notices"
     case .live: return "The car's screen and cameras"
+    case .talk: return "Speak through the car, hear its cabin"
     case .weather: return "Now, the next hours and warnings"
     case .health: return "Fault codes, batteries and service"
     case .seats: return "Saved seats and mirrors"
@@ -118,7 +121,7 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
     case .status, .trips, .share, .weather, .seats: return .dBlue
     case .live, .scenes, .themes, .backup: return .dPurple
     case .health: return .dDanger
-    case .sounds: return .dWarning
+    case .sounds, .talk: return .dWarning
     case .charging: return .dSuccess
     case .automations: return .dPurple
     case .destination: return .dDanger
@@ -134,7 +137,7 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
     case .status, .trips, .share, .weather, .seats: return Color(rgb: 0x2F7FD0)
     case .live, .scenes, .automations, .themes, .backup: return Color(rgb: 0x7E57D1)
     case .health: return Color(rgb: 0xC94F4C)
-    case .sounds: return Color(rgb: 0xB8730F)
+    case .sounds, .talk: return Color(rgb: 0xB8730F)
     case .charging: return Color(rgb: 0x25935A)
     case .destination: return Color(rgb: 0xC94F4C)
     case .maintenance: return Color(rgb: 0xB8730F)
@@ -150,6 +153,7 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
     case .status: return session.can("status")
     case .live: return session.canStream && (session.can("screen") || session.can("cameras"))
     case .charging: return session.can("charging")
+    case .talk: return session.can("talk") || session.can("listen")
     case .share: return session.can("clipboard") || session.can("textFiles") || session.can("files")
     case .trips: return session.can("trips")
     case .automations: return session.can("automations")
@@ -350,6 +354,7 @@ struct PageView: View {
     case .status: StatusPage()
     case .live: LivePage()
     case .charging: ChargingPage()
+    case .talk: TalkPage()
     case .share: SharePage()
     case .trips: TripsPage()
     case .automations: AutomationsPage()

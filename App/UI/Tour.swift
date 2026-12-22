@@ -31,8 +31,11 @@
           let seconds: Double = show(line.trimmingCharacters(in: .whitespacesAndNewlines))
           try? await Task.sleep(for: .seconds(seconds))
           if Demo.show.hasSuffix("bottom") || Demo.show == "middle" {
-            Self.scroll(Demo.show == "middle" ? 0.5 : 1)
-            try? await Task.sleep(for: .seconds(1.2))
+            // In steps, as a finger does: what is not built yet has no true height.
+            for step in 1...10 {
+              Self.scroll(Double(step) / 10 * (Demo.show == "middle" ? 0.5 : 1))
+              try? await Task.sleep(for: .milliseconds(200))
+            }
           }
           // What the app holds at that moment, next to what the picture shows.
           let power = session.status.item(art: "power")?.live["amp"] ?? 0
@@ -44,15 +47,15 @@
     }
 
     /// Moves the page to its end, or part of the way, once everything on it has arrived.
-    private static func scroll(_ part: CGFloat) {
+    private static func scroll(_ part: Double) {
       func pages(_ view: UIView) -> [UIScrollView] {
         (view as? UIScrollView).map { [$0] } ?? view.subviews.flatMap(pages)
       }
-      let windows = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }
+      let windows = UIApplication.shared.connectedScenes.flatMap { ($0 as? UIWindowScene)?.windows ?? [] }
       let found = windows.flatMap(pages).filter { $0.window != nil && $0.bounds.width > 300 && !$0.isHidden }
       guard let page = found.max(by: { $0.contentSize.height < $1.contentSize.height }) else { return }
       let last = page.contentSize.height + page.adjustedContentInset.bottom - page.bounds.height
-      page.setContentOffset(CGPoint(x: 0, y: max(-page.adjustedContentInset.top, last * part)), animated: false)
+      page.setContentOffset(CGPoint(x: 0, y: max(-page.adjustedContentInset.top, last * CGFloat(part))), animated: false)
     }
 
     private func show(_ line: String) -> Double {

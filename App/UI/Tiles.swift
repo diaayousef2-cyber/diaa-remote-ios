@@ -11,6 +11,9 @@ private struct WatchItems: ViewModifier {
   let owner: String
   @State private var shown = false
   @State private var told: Set<Int> = []
+  /// Of this view alone: when a tile moves to another row, the new one comes before the old one goes, and
+  /// under a shared name that leave would silence the item.
+  @State private var name = UUID().uuidString
 
   func body(content: Content) -> some View {
     content
@@ -27,8 +30,8 @@ private struct WatchItems: ViewModifier {
 
   private func tell() {
     let now: Set<Int> = shown ? Set(ids) : []
-    for id in now.subtracting(told) { panel.appear(id, for: owner) }
-    for id in told.subtracting(now) { panel.disappear(id, for: owner) }
+    for id in now.subtracting(told) { panel.appear(id, for: owner + name) }
+    for id in told.subtracting(now) { panel.disappear(id, for: owner + name) }
     told = now
   }
 }

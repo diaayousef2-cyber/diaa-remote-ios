@@ -56,13 +56,16 @@ struct StatusPage: View {
   }
 
   private func note(_ section: Int, _ shown: Bool) {
-    let first: Int? = spotted.note(section, shown, among: panel.sections)
-    if first != current { current = first }
+    show(spotted.note(section, shown, among: panel.sections))
   }
+
+  private func show(_ section: Int?) { if section != current { current = section } }
 
   @ViewBuilder private func part(_ section: PanelSection, columns: Int) -> some View {
     let open: Bool = !folded.contains(section.id)
-    SectionHeader(section: section, open: open) {
+    SectionHeader(section: section, open: open, spot: { up in
+      show(spotted.heading(section.id, up, among: panel.sections))
+    }) {
       withAnimation(.dSmooth) {
         if open { folded.insert(section.id) } else { folded.remove(section.id) }
       }

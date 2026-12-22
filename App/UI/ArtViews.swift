@@ -73,6 +73,7 @@ enum Show {
     guard let v, v.isFinite else { return "–" }
     return String(Int(v.rounded()))
   }
+  static func percent(_ v: Double?) -> String { v == nil ? "–" : whole(v) + "%" }
   static func duration(hours: Int?, minutes: Int?) -> String? {
     guard let hours, let minutes, hours >= 0, hours < 255, minutes >= 0, minutes < 60 else { return nil }
     if hours == 0 && minutes == 0 { return nil }
@@ -355,7 +356,7 @@ struct BatteryArt: View {
       BatteryBar(level: level.map { $0 / 100 }, charging: charging, tint: Self.tone(level, charging: charging))
         .frame(maxHeight: 62)
       HStack(alignment: .firstTextBaseline) {
-        RollingText(text: Show.whole(level) + "%", size: 26)
+        RollingText(text: Show.percent(level), size: 26)
         if charging {
           Image(systemName: "bolt.fill").foregroundStyle(Color.dElectric).font(.subheadline)
             .transition(.dMorph)
@@ -455,7 +456,7 @@ struct FuelArt: View {
             .foregroundStyle(Color.dText.opacity(0.55)).padding(.top, 10)
         }
       VStack(alignment: .leading, spacing: 2) {
-        RollingText(text: Show.whole(level) + "%", size: 26)
+        RollingText(text: Show.percent(level), size: 26)
         if let range = item.live["range"] {
           Text(Show.whole(range) + " km").font(.subheadline.monospacedDigit())
             .foregroundStyle(Color.dMuted).contentTransition(.numericText())
@@ -797,7 +798,7 @@ struct LightsArt: View {
       GeometryReader { proxy in
         let width: CGFloat = min(proxy.size.width * 0.62, proxy.size.height * 1.25)
         CarView(pose: pose, showLock: false, beams: true)
-          .frame(width: width)
+          .frame(width: width, height: width * 268 / 130)
           .position(x: proxy.size.width / 2, y: width * 268 / 130 / 2)
       }
       .clipped()
@@ -1257,7 +1258,7 @@ private struct PedalBar: View {
       }
       .frame(maxWidth: 40)
       .animation(.dSnappy, value: level)
-      RollingText(text: Show.whole(value) + "%", size: 15)
+      RollingText(text: Show.percent(value), size: 15)
       Text(name).font(.caption2).foregroundStyle(Color.dMuted).lineLimit(1).minimumScaleFactor(0.7)
     }
     .frame(maxWidth: 86)

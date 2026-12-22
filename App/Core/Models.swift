@@ -73,6 +73,7 @@ enum Pref {
   static let mouse = "mouse"  // true
   static let alerts = "alerts"  // false: say when charging ends
   static let favorites = "favorites"
+  static let sounds = "sounds"  // outside sounds at hand, per car
   static let haptics = "haptics"  // true
   static let keepAwake = "keepAwake"  // false
 

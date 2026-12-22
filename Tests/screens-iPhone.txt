@@ -79,6 +79,13 @@ more-bottom|dark|more|bottom|
 charging-middle|light|charging|middle|
 trips-middle|light|trips|middle|
 trip-bottom|dark|trips|trip:400+bottom|wait4
+# Talk: at rest, the speaker opening, live without hands and listening, a refusal.
+talk-dark|dark|talk||
+talk-light|light|talk||
+talk-opening|dark|talk|talk:hold|slow
+talk-live|dark|talk|talk:live|wait5
+talk-live-light|light|talk|talk:live|wait5
+talk-problem|light|talk|talk:problem|wait3
 # Before anything was ever done with it.
 empty-trips|dark|trips||empty
 empty-automations|light|automations||empty
@@ -109,3 +116,4 @@ big-status|light|status||big
 big-more|light|more||big
 big-charging|dark|charging||big
 big-trips|light|trips||big
+big-talk|dark|talk||big

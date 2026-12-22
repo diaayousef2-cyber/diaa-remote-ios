@@ -124,7 +124,9 @@ struct PeriodHero: View {
         VStack(spacing: 0) {
           Image(systemName: "bolt.fill").font(.caption).foregroundStyle(Color.dElectric)
           Text("\(Int((share * 100).rounded()))%").font(.subheadline.weight(.bold)).monospacedDigit()
+            .contentTransition(.numericText())
         }
+        .dynamicTypeSize(...DynamicTypeSize.large)
       }
       .frame(width: 78, height: 78).padding(6)
       Text("without fuel").font(.caption2).foregroundStyle(Color.dMuted)

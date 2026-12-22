@@ -43,6 +43,7 @@ struct HomePage: View {
     QuickActions().appearStagger(1)
     DrivingCard(panel: session.status)
     ScenesRow().appearStagger(2)
+    TalkCard()
     OverviewCards()
     GlanceGrid(panel: session.status).appearStagger(3)
     if let place = session.place { PlaceCard(place: place, name: session.car?.name ?? "Car").appearStagger(4) }
@@ -180,9 +181,10 @@ private struct BatteryRing: View {
           if charging {
             Image(systemName: "bolt.fill").font(.caption2).foregroundStyle(Color.dElectric).transition(.dMorph)
           }
-          RollingText(text: Show.whole(level) + "%", size: 19)
+          RollingText(text: Show.percent(level), size: 19)
         }
         .padding(.horizontal, 6)
+        .dynamicTypeSize(...DynamicTypeSize.large)
       }
       .frame(width: 80, height: 80)
       VStack(spacing: 0) {
@@ -295,7 +297,7 @@ private struct ChargeCard: View {
             .contentTransition(.numericText())
         }
         Spacer(minLength: 8)
-        RollingText(text: Show.whole(model.soc) + "%", size: 28)
+        RollingText(text: Show.percent(model.soc), size: 28)
       }
     }
   }

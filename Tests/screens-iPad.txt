@@ -26,5 +26,7 @@ rule|light|automations|rule:9|wait4
 sounds-dark|dark|sounds||
 signals-light|light|signals|follow|wait4
 pair|dark||pair:fingerprint|new wait4
+talk-live|light|talk|talk:live|wait5
+trip-bottom|light|trips|trip:400+bottom|wait4
 health-dark|dark|health||
 features-light|light|features||

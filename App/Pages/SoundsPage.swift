@@ -89,6 +89,13 @@ struct SoundsPage: View {
         SoundRow(sound: sound, tint: look?.tint ?? .dPurple, playing: playing == sound.id, used: assigned.values.contains(sound.id)) {
           if playing == sound.id { stop() } else { ask(sound) }
         }
+        .contextMenu {
+          let kept = QuickSounds.shared.keeps(sound.id, session)
+          Button(kept ? "Remove from quick sounds" : "Add to quick sounds", systemImage: kept ? "star.slash" : "star") {
+            withAnimation(.dSmooth) { QuickSounds.shared.toggle(QuickSound(sound, kind: group.id), session) }
+            Haptic.success()
+          }
+        }
       }
     }
     .padding(.top, 6)
@@ -167,7 +174,7 @@ struct SoundsPage: View {
   }
 }
 
-private struct Sound: Identifiable {
+struct Sound: Identifiable {
   let id: String
   let name: String
   let style: String
@@ -182,7 +189,7 @@ private struct Sound: Identifiable {
   }
 }
 
-private struct SoundGroup: Identifiable {
+struct SoundGroup: Identifiable {
   let id: String
   let name: String
   let sounds: [Sound]
