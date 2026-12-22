@@ -10,6 +10,7 @@ struct TripFacts {
   }
 
   let days: [Day]  // newest first
+  let drives: Int  // loaded, not necessarily all of the period
   let average: Double?  // kWh/100 km
   let speed: Double?  // km/h over whole drives
   let costPerKm: Double?
@@ -20,6 +21,7 @@ struct TripFacts {
   init(_ trips: [Trip]) {
     let groups = Dictionary(grouping: trips) { Calendar.current.startOfDay(for: $0.start) }
     days = groups.map { Day(id: $0.key, trips: $0.value) }.sorted { $0.id > $1.id }
+    self.drives = trips.filter { !$0.parked }.count
     let drives = trips.filter { !$0.parked && ($0.km ?? 0) >= 0.5 }
     let powered = drives.filter { $0.kwh != nil }
     average = Self.ratio(powered.compactMap(\.kwh), powered.compactMap(\.km)).map { $0 * 100 }
@@ -38,6 +40,9 @@ struct TripFacts {
     let below = b.reduce(0, +)
     return below > 0 ? a.reduce(0, +) / below : nil
   }
+
+  /// What the averages and the small bars are made of.
+  var covers: String { drives == 1 ? "last drive" : "last \(drives) drives" }
 
   /// The latest days in order of time, for the small bars of the tiles.
   func trend(_ part: (Trip) -> Double?) -> [Double] { days.prefix(14).reversed().map { $0.sum(part) } }
@@ -62,6 +67,9 @@ struct PeriodHero: View {
   var body: some View {
     let km = totals.num("km") ?? 0
     let fuel = totals.num("fuel") ?? 0
+    // Distance, energy and fuel are the car's totals; the rest is worked out from the loaded drives.
+    let covers = partial ? facts.covers : ""
+    let bars = partial ? "bars: " + facts.covers : ""
     VStack(spacing: 12) {
       HStack(spacing: 18) {
         VStack(alignment: .leading, spacing: 6) {
@@ -83,16 +91,17 @@ struct PeriodHero: View {
       LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 12)], spacing: 12) {
         TrendTile(
           title: "Energy", value: Words.number(totals.num("kwh")), unit: "kWh", symbol: "bolt.fill",
-          tint: .dElectric, trend: facts.trend(\.kwh))
+          tint: .dElectric, trend: facts.trend(\.kwh), note: bars)
         if fuel > 0 {
           TrendTile(
             title: "Fuel", value: Words.number(fuel), unit: "L", symbol: "fuelpump.fill", tint: .dEngine,
-            trend: facts.trend(\.fuel))
+            trend: facts.trend(\.fuel), note: bars)
         }
         if let cost = facts.cost {
           TrendTile(
-            title: partial ? "Cost, loaded" : "Cost", value: Words.number(cost, 2),
-            unit: facts.currency, symbol: "creditcard.fill", tint: .dPurple, trend: facts.trend(\.cost))
+            title: "Cost", value: Words.number(cost, 2),
+            unit: facts.currency, symbol: "creditcard.fill", tint: .dPurple, trend: facts.trend(\.cost),
+            note: covers)
         }
         if let average = facts.average {
           TrendTile(
@@ -100,7 +109,7 @@ struct PeriodHero: View {
             tint: .dBlue, trend: facts.days.prefix(14).reversed().map { day in
               let km = day.sum(\.km)
               return km >= 0.5 ? day.sum(\.kwh) / km * 100 : 0
-            })
+            }, note: covers)
         }
       }
     }
@@ -119,10 +128,11 @@ struct PeriodHero: View {
       }
       .frame(width: 78, height: 78).padding(6)
       Text("no fuel used").font(.caption2).foregroundStyle(Color.dMuted)
+      if partial { Text(facts.covers).font(.caption2).foregroundStyle(Color.dMuted) }
     }
     .animation(.dGentle, value: share)
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel("Distance on drives without fuel")
+    .accessibilityLabel("Distance without fuel" + (partial ? ", " + facts.covers : ""))
     .accessibilityValue("\(Int((share * 100).rounded())) percent")
   }
 }
@@ -205,7 +215,7 @@ struct DriveCalendar: View {
     -> some View
   {
     let on = day == date
-    let known = !partial || date >= (facts.days.last?.id ?? .distantFuture)
+    let known = !partial || date > (facts.days.last?.id ?? .distantFuture)
     let part = (km ?? 0) / top
     let shape = RoundedRectangle(cornerRadius: height * 0.28, style: .continuous)
     return Button {
@@ -235,9 +245,11 @@ struct DriveCalendar: View {
 
 struct DayHeader: View {
   let day: TripFacts.Day
+  /// More of this day is still to come: no sums yet.
+  let unfinished: Bool
 
   var body: some View {
-    let km = day.sum(\.km)
+    let km = unfinished ? 0 : day.sum(\.km)
     HStack(spacing: 8) {
       Text(day.id.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)))
         .font(.subheadline.weight(.bold)).foregroundStyle(Color.dText)
@@ -321,7 +333,7 @@ struct TripCard: View {
     .foregroundStyle(tint).fontWeight(.bold)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(
-      "\(Int((abs(part) * 100).rounded())) percent \(part < 0 ? "less" : "more") energy than usual")
+      "\(Int((abs(part) * 100).rounded())) percent \(part < 0 ? "less" : "more") energy than your \(facts.covers)")
   }
 
   private var ends: some View {
@@ -406,7 +418,7 @@ struct CompareCard: View {
       return km / (Double(trip.duration) / 3_600_000)
     }()
     if facts.days.reduce(0, { $0 + $1.drives.count }) > 2, trip.consumption != nil || perKm != nil {
-      Card("Against your average", systemImage: "scalemass.fill") {
+      Card("Against your " + facts.covers, systemImage: "scalemass.fill") {
         if let used = trip.consumption, let usual = facts.average {
           bar("Energy", "leaf.fill", used, usual, "kWh/100 km", 1, facts.compare(trip)?.tint ?? .dBlue)
         }
@@ -447,6 +459,6 @@ struct CompareCard: View {
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(title)
     .accessibilityValue(
-      "\(Words.number(value, digits)) \(unit), usually \(Words.number(usual, digits))")
+      "\(Words.number(value, digits)) \(unit), on average \(Words.number(usual, digits))")
   }
 }

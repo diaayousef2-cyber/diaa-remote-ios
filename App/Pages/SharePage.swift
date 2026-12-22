@@ -517,7 +517,7 @@ private struct CarGallery: View {
   }
 
   private func when(_ item: CompanionItem) -> String {
-    FileDates.date(in: item.name)?.formatted(date: .abbreviated, time: .shortened) ?? item.name
+    FileDates.date(of: item)?.formatted(date: .abbreviated, time: .shortened) ?? item.name
   }
 
   private var pager: some View {
@@ -574,7 +574,7 @@ private struct CarFileSheet: View {
         .truncationMode(.middle).multilineTextAlignment(.center)
       HStack(spacing: 8) {
         FactChip(text: Words.bytes(item.size), symbol: "internaldrive.fill", tint: .dBlue)
-        if let date = FileDates.date(in: item.name) {
+        if let date = FileDates.date(of: item) {
           FactChip(
             text: date.formatted(date: .abbreviated, time: .shortened), symbol: "calendar", tint: .dPurple)
         }

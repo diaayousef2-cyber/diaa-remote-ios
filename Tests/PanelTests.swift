@@ -388,6 +388,14 @@ func panelTests() {
     equal(board.progress, nil)
     equal(now.all("file").map { $0.int("count") }, [131072, 131072, 37856])
     equal(now.last("files.upload.begin").int("size"), 300_000)
+
+    // A listed file is still the same one unless something that both sides know differs.
+    let listed: Row = ["item": "0f0e0d0c-0b0a-4908-8706-050403020100", "name": "clip.mp4", "size": 9, "modified": 1_700_000_000_000]
+    let kept = CompanionItem(listed)!
+    equal(kept.modified, 1_700_000_000_000)
+    check(kept.isStill(CompanionItem(listed.merging(["modified": NSNull()]) { $1 })))
+    check(!kept.isStill(CompanionItem(listed.merging(["modified": 1_700_000_000_001]) { $1 })))
+    check(!kept.isStill(CompanionItem(listed.merging(["size": 10]) { $1 })) && !kept.isStill(nil))
     equal(now.all("files.upload.finish").count, 1)
     // A link lost under way ends it with words.
     board.upload(file, apk: false, downloads: true)

@@ -88,6 +88,8 @@ struct TrendTile: View {
   let symbol: String
   let tint: Color
   let trend: [Double]
+  /// What the number covers, when that is less than one would think.
+  var note = ""
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
@@ -101,13 +103,14 @@ struct TrendTile: View {
         Text(unit).font(.footnote).foregroundStyle(Color.dMuted).lineLimit(1)
       }
       if trend.count > 1 { TrendBars(values: trend, tint: tint) }
+      if !note.isEmpty { Text(note).font(.caption2).foregroundStyle(Color.dMuted).lineLimit(1) }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(14)
     .cardSurface(tint: tint)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(title)
-    .accessibilityValue(value + " " + unit)
+    .accessibilityValue([value, unit, note].filter { !$0.isEmpty }.joined(separator: " "))
   }
 }
 

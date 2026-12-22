@@ -366,7 +366,7 @@ import Observation
     }
     transfer("Receiving \(item.name)…") { client, session, epoch in
       let reply = try await client.request(session, epoch, "files.download.begin", ["item": item.id])
-      guard CompanionItem(reply.obj("result")) == item else { throw CompanionFailure("The source file changed") }
+      guard item.isStill(CompanionItem(reply.obj("result"))) else { throw CompanionFailure("The source file changed") }
       let writer = try await CompanionStorage.work { try CompanionStorage.Writer(item.name) }
       var offset = 0
       while offset < item.size {

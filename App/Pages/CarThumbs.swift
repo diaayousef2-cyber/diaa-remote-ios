@@ -29,7 +29,7 @@ struct CarThumb {
   nonisolated static var folder: URL { Thumbnails.folder.appendingPathComponent("Car", isDirectory: true) }
 
   private static func key(_ item: CompanionItem, _ car: String) -> String {
-    let whole = Data("\(car)|\(item.name)|\(item.size)".utf8)
+    let whole = Data("\(car)|\(item.name)|\(item.size)|\(item.modified)".utf8)
     return SHA256.hash(data: whole).prefix(16).map { String(format: "%02x", $0) }.joined()
   }
 
@@ -184,6 +184,10 @@ struct CarThumbView: View {
 }
 
 enum FileDates {
+  static func date(of item: CompanionItem) -> Date? {
+    item.modified > 0 ? Words.date(item.modified) : date(in: item.name)
+  }
+
   /// Cameras and captures write the time into the name: 20260412_183005 or 2026-04-12-18-30-05.
   static func date(in name: String) -> Date? {
     let digits = name.filter { $0.isASCII && $0.isNumber }

@@ -10,6 +10,8 @@ struct CompanionItem: Identifiable, Equatable {
   let id: String
   let name: String
   let size: Int
+  /// Milliseconds since 1970; 0 when the car did not say.
+  let modified: Int
 
   init?(_ row: Row) {
     let token = row.str("item")
@@ -20,6 +22,13 @@ struct CompanionItem: Identifiable, Equatable {
     id = token
     self.name = name
     self.size = size
+    modified = max(0, row.int("modified"))
+  }
+
+  /// The same content as when it was listed. A time counts only when both sides know it.
+  func isStill(_ other: CompanionItem?) -> Bool {
+    guard let other, id == other.id, name == other.name, size == other.size else { return false }
+    return modified == 0 || other.modified == 0 || modified == other.modified
   }
 }
 

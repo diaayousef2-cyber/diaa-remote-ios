@@ -106,7 +106,7 @@ private struct DrivesView: View {
       SearchField(prompt: "Search the loaded drives", text: $search)
       ForEach(facts.days.filter { day == nil || $0.id == day }) { group in
         let trips = shown(group)
-        if !trips.isEmpty { DayHeader(day: group) }
+        if !trips.isEmpty { DayHeader(day: group, unfinished: model.canGoOn && group.id == facts.days.last?.id) }
         ForEach(trips) { trip in entry(trip) }
       }
       if model.canGoOn {
@@ -326,8 +326,7 @@ private struct TripCharts: View {
       VStack(alignment: .leading, spacing: 2) {
         Text(chosen.map(words) ?? average(bars)).font(.title3.weight(.semibold)).monospacedDigit()
           .contentTransition(.numericText())
-        Text(chosen.map { $0.trip.start.formatted(date: .abbreviated, time: .shortened) }
-          ?? (partial ? "Average of the latest drives" : "Average per drive"))
+        Text(caption(bars, chosen))
           .font(.caption).foregroundStyle(Color.dMuted)
       }
       Spacer()
@@ -337,6 +336,12 @@ private struct TripCharts: View {
       }
     }
     .animation(.dSnappy, value: chosen?.id)
+  }
+
+  private func caption(_ bars: [Bar], _ chosen: Bar?) -> String {
+    if let chosen { return chosen.trip.start.formatted(date: .abbreviated, time: .shortened) }
+    let whole = !partial && bars.count == trips.filter { !$0.parked }.count
+    return whole ? "Average per drive" : "Average of the last \(bars.count) drives"
   }
 
   private func average(_ bars: [Bar]) -> String {
