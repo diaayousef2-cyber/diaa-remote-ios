@@ -468,42 +468,14 @@ func panelTests() {
     for i in 0..<1000 { point.read(i, at: Date()) }
     check(point.points.count <= SignalLive.maxPoints && point.points.last?.value == 999)
   }
-  // Car health: progress while it runs, the report afterwards, and leaving ends one's own check only.
-  do {
-    let (world, session, link) = connected(.wifi) { $0.hold = ["health.get", "health.scan"] }
-    let health = session.health
-    health.load()
-    health.load()
-    equal(link.all("health.get").count, 1)
-    link.say(["type": "health.get.result", "re": link.last("health.get").int("id"), "running": false, "asleep": false])
-    health.leave()
-    equal(link.all("health.cancel").count, 0)
-    health.scan("modules")
-    health.scan("tyres")
-    equal(link.all("health.scan").map { $0.str("what") }, ["modules"])
-    link.say(["type": "health.progress", "job": "modules", "done": 3, "total": 40, "what": "720"])
-    equal(health.progress, HealthModel.Progress(job: "modules", done: 3, total: 40, what: "720"))
-    health.leave()
-    world.timers.pass(0.1)
-    equal(link.all("health.cancel").count, 1)
-    link.say(["type": "health.done", "ok": true, "message": "Read"])
-    check(health.progress == nil && health.ended?.ok == true)
-    equal(link.all("health.get").count, 2)
-    link.say(["type": "health.get.result", "re": link.last("health.get").int("id"), "running": false, "service": ["days": 40] as Row])
-    equal(health.report.obj("service").int("days"), 40)
-    health.scan("all")
-    link.say(["type": "error", "re": link.last("health.scan").int("id"), "code": "failed", "message": "The car sleeps"])
-    check(health.progress == nil && health.ended?.message == "The car sleeps")
-  }
   // The demo's answers for the pages are messages the real wire takes.
   do {
-    for type in ["weather.get", "health.get", "signals.search", "signals.info", "signals.watch", "backup.export"] {
+    for type in ["weather.get", "signals.search", "signals.info", "signals.watch", "backup.export"] {
       let answer = DemoData.answer(type, ["signal": 5, "ids": [1, 2], "part": "all"])
       check(answer.flatMap { try? Pack.encode($0) } != nil, type)
     }
     check(CompanionItem(DemoData.answer("backup.export", [:])!) != nil)
     equal(DemoData.answer("signals.search", [:])!.rows("rows").compactMap(SignalInfo.init).count, 12)
     equal(DemoData.signalValues([1, 10, 99], step: 3).rows("values").count, 2)
-    equal(DemoData.healthEvent("all", step: 24).str("type"), "health.done")
   }
 }

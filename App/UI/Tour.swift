@@ -31,10 +31,10 @@
           let seconds: Double = show(line.trimmingCharacters(in: .whitespacesAndNewlines))
           try? await Task.sleep(for: .seconds(seconds))
           if let part = Demo.after("down").flatMap(Double.init) { Self.scroll(part / 100) }
-          if Demo.show.hasSuffix("bottom") || Demo.show == "middle" {
+          if Demo.show.hasSuffix("bottom") || Demo.show.hasSuffix("middle") {
             // In steps, as a finger does: what is not built yet has no true height.
             for step in 1...10 {
-              Self.scroll(Double(step) / 10 * (Demo.show == "middle" ? 0.5 : 1))
+              Self.scroll(Double(step) / 10 * (Demo.show.hasSuffix("middle") ? 0.5 : 1))
               try? await Task.sleep(for: .milliseconds(200))
             }
           }

@@ -150,7 +150,7 @@ private struct HealthTile: View {
     if warnings > 0 { return warnings == 1 ? "1 warning light" : "\(warnings) warning lights" }
     if let km = service.num("km") { return km < 0 ? "Service overdue" : "Service in \(Show.whole(km)) km" }
     if let days = service.num("days") { return days < 0 ? "Service overdue" : "Service in \(Show.whole(days)) days" }
-    return "Car health"
+    return "Diagnostics"
   }
 }
 

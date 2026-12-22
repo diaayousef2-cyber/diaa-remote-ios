@@ -29,7 +29,10 @@
     /// It does not drive about.
     private var still = false
 
+    private let folder: String?
+
     init(folder: String?) {
+      self.folder = folder
       for center in Center.allCases {
         guard let folder, let data = FileManager.default.contents(atPath: folder + "/panel-\(center.rawValue).bin") else { continue }
         var framer = Framer()
@@ -87,10 +90,10 @@
       var shown = [String: Set<Int>]()
       var told = Set<Int>()
       var charging = false
-      /// Signals being followed, and the health scan under way (none: -1).
+      /// Signals being followed.
       var signals = [Int]()
       var following = false
-      var scan = -1, what = ""
+      var health: DemoHealth?
       var gone = false
       init(_ transport: String, write: @escaping (Row, Bool) -> Void, end: @escaping (String) -> Void) {
         self.transport = transport
@@ -108,6 +111,7 @@
 
     fileprivate func leave(_ peer: Peer) {
       peer.gone = true
+      peer.health?.leave()
       peers.removeAll { $0 === peer }
     }
 
@@ -124,13 +128,6 @@
       raw(Frame.voice(9, number, encoder.encode(DemoVoice.speech(number)[...])))
       let next = encoder
       later(0.02) { [weak self] in self?.murmur(peer, number + 1, next) }
-    }
-
-    private func scan(_ peer: Peer) {
-      guard !peer.gone, (0...24).contains(peer.scan) else { return }
-      peer.write(DemoData.healthEvent(peer.what, step: peer.scan), false)
-      peer.scan += 1
-      later(0.3) { [weak self] in self?.scan(peer) }
     }
 
     private func later(_ seconds: Double, _ work: @escaping @Sendable () -> Void) { queue.asyncAfter(deadline: .now() + seconds, execute: work) }
@@ -196,11 +193,15 @@
       case "listen.stop":
         peer.listening = false
         answer("result", ["ok": true])
-      case "health.scan", "health.cancel":
-        peer.what = row.str("what")
-        peer.scan = type == "health.scan" ? 0 : -1
-        answer(type + ".result", DemoData.answer(type, row) ?? ["started": true])
-        scan(peer)
+      case "health.watch", "health.read", "health.follow", "health.moment", "health.past", "health.cancel":
+        if peer.health == nil {
+          peer.health = DemoHealth(folder: folder, radio: peer.transport == "ble", write: { [weak peer] in peer?.write($0, false) }, later: { [weak self] in self?.later($0, $1) })
+        }
+        switch peer.health?.answer(type, row) {
+        case .success(let body): later(type == "health.moment" ? pace * 2 : 0) { answer(type + ".result", body) }
+        case .failure(let error): refuse(error.code, error.message)
+        case nil: refuse("failed", "The demo car has no diagnostics here")
+        }
       case "camera.list":
         answer("cameras", ["cameras": [("avm:1", "Rear", "360"), ("avm:4", "Front", "360"), ("avm:2", "Left", "360"), ("avm:3", "Right", "360"), ("dms", "Driver (infrared)", "cabin")]
           .map { ["id": $0.0, "name": $0.1, "group": $0.2, "width": 1920, "height": 1300] as Row }])
@@ -223,8 +224,8 @@
 
     private func welcome(_ peer: Peer, _ request: Any?) {
       peer.paired = true
-      var allows = ["controls", "status", "screen", "charging", "restart", "clipboard", "textFiles", "overview", "weather", "features"]
-      if peer.transport == "wifi" { allows += ["cameras", "trips", "logs", "automations", "files", "themes", "health", "signals", "sounds", "seats", "backup", "talk", "listen"] }
+      var allows = ["controls", "status", "screen", "charging", "restart", "clipboard", "textFiles", "overview", "weather", "health", "features"]
+      if peer.transport == "wifi" { allows += ["cameras", "trips", "logs", "automations", "files", "themes", "diagnostics", "signals", "sounds", "seats", "backup", "talk", "listen"] }
       if !Self.arguments.contains("-viewonly") { allows.append("touch") }
       var row: Row = [
         "type": "welcome", "device": ["id": device, "name": "Demo", "platform": "ios"] as Row, "allows": allows, "automations": true,

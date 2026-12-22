@@ -10,8 +10,8 @@ settings:
     TARGETED_DEVICE_FAMILY: "1,2"
     SUPPORTS_MACCATALYST: NO
     PRODUCT_BUNDLE_IDENTIFIER: com.diaa.tool.remote.ipad
-    MARKETING_VERSION: "2.0"
-    CURRENT_PROJECT_VERSION: "2"
+    MARKETING_VERSION: "2.1"
+    CURRENT_PROJECT_VERSION: "3"
 targets:
   DiaaRemote:
     type: application

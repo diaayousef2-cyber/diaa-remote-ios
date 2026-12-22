@@ -576,6 +576,7 @@ import Observation
     video.connected()
     companion.begin()
     signals.begin()
+    health.begin()
     askPlace()
     measure()
     if next.kind == .bluetooth { seekWifi() } else { learnRadio(welcome.obj("links")) }
@@ -771,7 +772,8 @@ import Observation
     case "clipboard": needed = type.hasPrefix("clipboard.file") ? "textFiles" : "clipboard"
     case "files", "capture": needed = "files"
     case "talk", "listen": return type.hasSuffix(".stop") || allowed.contains(family) ? nil : unavailable
-    case "trips", "logs", "automations", "restart", "weather", "health", "signals", "backup": needed = family
+    case "trips", "logs", "automations", "restart", "weather", "signals", "backup": needed = family
+    case "health": needed = type == "health.watch" ? "health" : "diagnostics"
     default: return nil
     }
     return allowed.contains(needed) && (!picture || canStream) ? nil : unavailable
@@ -787,6 +789,8 @@ import Observation
     if type.hasPrefix("control.") || type.hasPrefix("restart.") || type == "screen.power" { return 30 }
     // The car packs its whole vault first.
     if type.hasPrefix("backup.") { return 240 }
+    // A unit may be asked for it first, after whatever else the car is reading.
+    if type == "health.moment" { return 75 }
     if type.hasPrefix("files.") || type.hasPrefix("capture.") { return 60 }
     // The first catalog is some kilobytes, and the radio has its own pace.
     return kind == .bluetooth ? (type == "panel.watch" ? 60 : 40) : 15
@@ -804,13 +808,14 @@ import Observation
     case "panel.changed": (row.str("center") == "status" ? status : controls).changed()
     case "charge": charge.read(row)
     case "signals.values": signals.read(row)
-    case "health.progress", "health.done": health.event(row)
+    case "health.data": health.event(row)
     case "talk.ended", "listen.ended": voice.event(row)
     case "allows.changed":
       let now = Set(row.texts("allows"))
       guard now != allowed else { return }
       allowed = now
       voice.allowedChanged()
+      health.allowedChanged()
     case "links.changed":
       guard var car else { return }
       learn(row.obj("links"), &car)

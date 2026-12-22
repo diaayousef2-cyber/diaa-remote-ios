@@ -36,7 +36,7 @@ jobs:
   # Each device builds for itself: under two minutes, less than a second wait for a runner.
   screens:
     runs-on: macos-26
-    timeout-minutes: 25
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:

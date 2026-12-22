@@ -30,9 +30,6 @@
       case "files.thumb": return thumb(request.str("item"))
       case "weather.get": return weather
       case "weather.refresh": return ["started": true]
-      case "health.get": return health
-      case "health.scan": return ["started": true]
-      case "health.cancel": return ["ok": true]
       case "signals.search": return search(request)
       case "signals.info": return info(request.int("signal"))
       case "signals.watch": return ["watching": (request["ids"] as? [Any])?.count ?? 0]
@@ -287,70 +284,6 @@
         "hours": (0..<24).map(hourly), "days": days, "alerts": [alert],
         "air": ["us": 88, "european": 46, "pm25": 27, "pm10": 61] as Row,
       ]
-    }
-
-    // MARK: car health
-
-    private static func fault(_ code: String, _ state: String, _ text: String, lamp: Bool = false, sure: String = "exact") -> Row {
-      let status = state == "active" ? "Failed in this drive" : "Seen earlier"
-      return ["code": code, "state": state, "lamp": lamp, "status": status, "text": text, "sure": sure]
-    }
-
-    private static let units: [(String, String, [Row])] = [
-      ("7E7", "Battery management", [
-        fault("P1A10", "active", "Cell temperature sensor: signal out of range", lamp: true),
-        fault("U0110", "stored", "Lost communication with the inverter"),
-      ]),
-      ("7A6", "Front radar", [fault("C1A67", "pending", "Radar blocked or dirty", sure: "variant")]),
-      ("720", "Instrument cluster", []), ("7E0", "Engine control", []), ("7E1", "Motor controller front", []),
-      ("7E2", "Motor controller rear", []), ("760", "ABS and ESP", []), ("730", "Power steering", []),
-      ("737", "Airbag", []), ("740", "Body control", []), ("744", "Climate control", []), ("750", "Tyre pressure", []),
-      ("752", "Door module front left", []), ("753", "Door module front right", []), ("770", "Infotainment", []),
-      ("772", "On-board charger", []), ("774", "Tailgate", []), ("7C6", "Parking assist", []), ("7D0", "Telematics", []),
-    ]
-
-    private static func line(_ label: String, _ value: String, _ warn: Bool = false) -> Row {
-      ["label": label, "value": value, "warn": warn]
-    }
-
-    private static func tyre(_ wheel: String, _ sensor: String, _ kpa: Int?) -> Row {
-      var row: Row = ["wheel": wheel, "sensor": sensor, "heard": kpa != nil]
-      if let kpa { row["kpa"] = kpa }
-      return row
-    }
-
-    private static var health: Row {
-      let modules = units.map { unit -> Row in
-        var row: Row = ["module": unit.0, "name": unit.1, "answered": unit.0 != "7D0", "codes": unit.2]
-        if unit.0 == "7D0" { row["why"] = "Asleep" }
-        return row
-      }
-      let packs = (0..<18).map { i -> Row in
-        let volts = 3.302 + 0.004 * sin(Double(i) * 1.7) - (i == 11 ? 0.03 : 0)
-        return line("Module \(i + 1)", String(format: "%.3f V", volts), i == 11)
-      }
-      let names = ["ADB", "Storage", "Memory", "Signals service", "Bluetooth", "Wi-Fi", "Cameras", "Clock", "Permissions"]
-      let checks = names.map { ["check": $0.lowercased(), "name": $0, "failing": $0 == "Storage"] as Row }
-      let lines = [
-        line("State of health", "98.6 %"), line("Cell spread", "36 mV", true), line("Pack voltage", "594.2 V"),
-        line("Insulation", "4.8 MΩ"), line("Highest temperature", "33 °C"), line("Cycles", "142"),
-      ]
-      let sensors = [
-        tyre("Front left", "3F2A91C0", 252), tyre("Front right", "3F2A91D4", 250), tyre("Rear left", "3F2A9212", 196),
-        tyre("Rear right", "3F2A92FE", nil),
-      ]
-      return [
-        "running": false, "asleep": false, "scan": ["at": now - 3 * hour, "modules": modules] as Row,
-        "headUnit": ["at": now - 26 * hour, "failing": 1, "checks": checks] as Row,
-        "battery": ["at": now - 50 * minute, "answered": true, "lines": lines, "modules": packs] as Row,
-        "tyres": ["at": now - 50 * minute, "sensors": sensors] as Row, "service": ["days": 143, "km": 6320] as Row, "warnings": 1,
-      ]
-    }
-
-    /// The live messages of a running check, `step` from 0; the 24th is its end.
-    static func healthEvent(_ what: String, step: Int) -> Row {
-      guard step < 24 else { return ["type": "health.done", "ok": true, "message": "3 codes in 2 control units"] }
-      return ["type": "health.progress", "job": what, "done": step, "total": 24, "what": units[step % units.count].1]
     }
 
     // MARK: signals

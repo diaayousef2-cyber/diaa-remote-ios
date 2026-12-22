@@ -28,8 +28,20 @@ signals-light|light|signals|follow|wait4
 pair|dark||pair:fingerprint|new wait4
 talk-live|light|talk|talk:live|wait5
 trip-bottom|light|trips|trip:400+bottom|wait4
-health-dark|dark|health||
 features-light|light|features||
 talk-idle|dark|talk||
 talk-problem|dark|talk|talk:problem|wait3
 live-full-viewonly|dark|live|full|viewonly
+health-dark|dark|health||
+health-light|light|health||
+health-faults|light|health|health:faults|
+health-faults-code|dark|health|health:faults+code|wait3
+health-units|dark|health|health:units|
+health-battery|dark|health|health:battery|
+health-battery-bottom|light|health|health:battery+bottom|
+health-tyres|light|health|health:tyres|
+health-engine|dark|health|health:engine+follow|wait5
+health-engine-bottom|light|health|health:engine+bottom|
+health-consumption|dark|health|health:consumption|
+health-headunit|light|health|health:headUnit|
+ble-health|light|health||ble

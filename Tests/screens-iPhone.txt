@@ -53,8 +53,6 @@ trip-light|light|trips|trip:400|wait4
 rule|dark|automations|rule:9|wait4
 weather-dark|dark|weather||
 weather-light|light|weather||
-health-dark|dark|health||
-health-light|light|health||
 seats-dark|dark|seats||
 seats-light|light|seats||
 signals-dark|dark|signals||
@@ -73,8 +71,6 @@ home-drive|dark|home||drive
 sounds-bottom|dark|sounds|bottom|
 themes-bottom|dark|themes|bottom|
 weather-bottom|dark|weather|bottom|
-health-bottom|light|health|bottom|
-health-middle|dark|health|middle|
 weather-middle|light|weather|middle|
 features-bottom|dark|features|bottom|
 seats-bottom|light|seats|bottom|
@@ -121,3 +117,49 @@ big-more|light|more||big
 big-charging|dark|charging||big
 big-trips|light|trips||big
 big-talk|dark|talk||big
+# Diagnostics: every page, the answer in each of its forms, and what Bluetooth shows of it.
+health-dark|dark|health||
+health-light|light|health||
+health-bottom|dark|health|bottom|
+health-fine|light|health||fine
+health-unread|dark|health||unread
+health-asleep|light|health||asleep
+health-reading|dark|health||reading
+health-faults|light|health|health:faults|
+health-faults-dark|dark|health|health:faults|
+health-faults-bottom|dark|health|health:faults+bottom|
+health-faults-code|light|health|health:faults+code|wait3
+health-faults-code-dark|dark|health|health:faults+raw|wait3
+health-faults-past|dark|health|health:faults+past|wait3
+health-units|dark|health|health:units|
+health-units-bottom|light|health|health:units+bottom|
+health-battery|dark|health|health:battery|
+health-battery-light|light|health|health:battery|
+health-battery-bars|light|health|health:battery+bars+middle|
+health-battery-bottom|dark|health|health:battery+bottom|
+health-battery-unread|light|health|health:battery|unread
+health-battery-quiet|dark|health|health:battery|quiet
+health-tyres|light|health|health:tyres|
+health-tyres-dark|dark|health|health:tyres|
+health-engine|dark|health|health:engine+follow|wait5
+health-engine-light|light|health|health:engine|
+health-engine-middle|light|health|health:engine+middle|
+health-engine-bottom|dark|health|health:engine+bottom|
+health-engine-unread|dark|health|health:engine|unread
+health-service|light|health|health:service|
+health-consumption|dark|health|health:consumption|
+health-consumption-light|light|health|health:consumption|
+health-headunit|light|health|health:headUnit|
+health-headunit-bottom|dark|health|health:headUnit+bottom|
+ble-health|dark|health||ble
+ble-health-bottom|light|health|bottom|ble
+ble-health-unread|light|health||ble unread
+ble-faults|light|health|health:faults|ble
+ble-faults-bottom|dark|health|health:faults+bottom|ble
+ble-code|dark|health|health:faults+code|ble wait3
+big-health|light|health||big
+big-faults|dark|health|health:faults|big
+big-code|light|health|health:faults+code|big wait3
+big-battery|dark|health|health:battery|big
+big-tyres|light|health|health:tyres|big
+big-engine|dark|health|health:engine|big

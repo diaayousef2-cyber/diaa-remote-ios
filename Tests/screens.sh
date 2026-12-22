@@ -47,11 +47,15 @@ go() { # a line of the tour; fails after 25 s
   return 1
 }
 
+# A commit may ask for some pictures only: a line "Pictures: <names as a regular expression>".
+only=$(git log -1 --format=%B | sed -n 's/^Pictures: //p' | head -1)
+
 launch
 go "warm|dark|home||wait8" || launch
 while IFS= read -r line <&3; do
   [ -z "$line" ] && continue
   name=${line%%|*}
+  if [ -n "$only" ] && ! [[ $name =~ $only ]]; then continue; fi
   if ! go "$line"; then
     launch
     go "$line" || continue
@@ -59,7 +63,7 @@ while IFS= read -r line <&3; do
   xcrun simctl io "$device" screenshot --type=jpeg "$out/$kind-$name.jpg" >/dev/null 2>&1
 done 3< <(grep -v '^#' "Tests/screens-$kind.txt" | tr -d '\r')
 
-if [ "$kind" = iPhone ]; then
+if [ "$kind" = iPhone ] && [ -z "$only" ]; then
   go "clip|dark|home||busy"
   xcrun simctl io "$device" recordVideo --codec=h264 --force "$out/clip.mov" >/dev/null 2>&1 &
   clip=$!

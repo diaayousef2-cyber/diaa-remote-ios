@@ -50,7 +50,7 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
     case .scenes: return "Scenes"
     case .garage: return "Cars & connection"
     case .weather: return "Weather"
-    case .health: return "Car health"
+    case .health: return "Diagnostics"
     case .seats: return "Seats"
     case .signals: return "Signals"
     case .sounds: return "Outside speaker"
@@ -104,7 +104,7 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
     case .live: return "The car's screen and cameras"
     case .talk: return "Speak through the car, hear its cabin"
     case .weather: return "Now, the next hours and warnings"
-    case .health: return "Fault codes, batteries and service"
+    case .health: return "Is the car fine? Codes, battery, tyres and more"
     case .seats: return "Saved seats and mirrors"
     case .signals: return "Any reading of the car, live"
     case .sounds: return "What the car plays outside"
@@ -368,7 +368,7 @@ struct PageView: View {
     case .scenes: ScenesPage()
     case .garage: GaragePage()
     case .weather: WeatherPage()
-    case .health: HealthPage()
+    case .health: DiagnosticsPage()
     case .seats: SeatsPage()
     case .signals: SignalsPage()
     case .sounds: SoundsPage()
