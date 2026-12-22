@@ -30,6 +30,7 @@
           try? FileManager.default.removeItem(at: next)
           let seconds: Double = show(line.trimmingCharacters(in: .whitespacesAndNewlines))
           try? await Task.sleep(for: .seconds(seconds))
+          if let part = Demo.after("down").flatMap(Double.init) { Self.scroll(part / 100) }
           if Demo.show.hasSuffix("bottom") || Demo.show == "middle" {
             // In steps, as a finger does: what is not built yet has no true height.
             for step in 1...10 {
@@ -66,6 +67,7 @@
       let wait: Double? = flags.first { $0.hasPrefix("wait") }.flatMap { Double($0.dropFirst(4)) }
       if parts[1] == "=" {
         if let page = Page(rawValue: parts[2]) { router.open(page) }
+        if !parts[3].isEmpty { DemoCar.arguments += ["-show", parts[3]] }
         return wait ?? 1.5
       }
       UserDefaults.standard.set(parts[1] == "light" ? 1 : 2, forKey: Pref.theme)

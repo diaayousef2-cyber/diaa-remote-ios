@@ -112,6 +112,7 @@ controls-edit-1|dark|controls||edit wait3
 controls-edit-2|=|||wait5
 status-edit-1|dark|status||edit wait3
 status-edit-2|=|||wait5
+status-edit-3|=||down:12|wait1
 # The largest usual text.
 big-home|light|home||big
 big-controls|dark|controls||big

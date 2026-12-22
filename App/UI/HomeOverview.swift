@@ -27,6 +27,7 @@ struct OverviewCards: View {
             tile(.automations) { RulesTile(rules: overview.obj("automations")) }
           }
         }
+        .padding(.bottom, 14)
         .transition(.dArrive)
       }
     }

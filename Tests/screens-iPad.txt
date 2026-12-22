@@ -32,3 +32,4 @@ health-dark|dark|health||
 features-light|light|features||
 talk-idle|dark|talk||
 talk-problem|dark|talk|talk:problem|wait3
+live-full-viewonly|dark|live|full|viewonly

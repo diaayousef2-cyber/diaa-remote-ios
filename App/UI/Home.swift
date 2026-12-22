@@ -34,25 +34,32 @@ struct HomePage: View {
   }
 
   @ViewBuilder private var glance: some View {
-    HeroCard(panel: session.status).appearStagger(0)
-    IssuesCard(panel: session.status)
-    ChargeCard(model: session.charge)
+    // Cards that come and go bring the room above them along.
+    VStack(spacing: 0) {
+      HeroCard(panel: session.status).appearStagger(0)
+      IssuesCard(panel: session.status)
+      ChargeCard(model: session.charge)
+    }
   }
 
   @ViewBuilder private var rest: some View {
-    QuickActions().appearStagger(1)
-    DrivingCard(panel: session.status)
+    VStack(spacing: 0) {
+      QuickActions().appearStagger(1)
+      DrivingCard(panel: session.status)
+    }
     ScenesRow().appearStagger(2)
     TalkCard()
-    OverviewCards()
-    GlanceGrid(panel: session.status).appearStagger(3)
+    VStack(spacing: 0) {
+      OverviewCards()
+      GlanceGrid(panel: session.status).appearStagger(3)
+    }
     if let place = session.place { PlaceCard(place: place, name: session.car?.name ?? "Car").appearStagger(4) }
   }
 }
 
 /// A card with nothing to say: it takes no room, but stays on screen so that it can appear.
 struct Nothing: View {
-  var body: some View { Color.clear.frame(height: 1).padding(.bottom, -15).accessibilityHidden(true) }
+  var body: some View { Color.clear.frame(height: 0).accessibilityHidden(true) }
 }
 
 extension View {
@@ -247,6 +254,7 @@ private struct IssuesCard: View {
           }
         }
         .opens(.status, router)
+        .padding(.top, 14)
         .transition(.dArrive)
       }
     }
@@ -270,6 +278,7 @@ private struct ChargeCard: View {
           card
         }
         .buttonStyle(PressableStyle(scale: 0.98))
+        .padding(.top, 14)
         .transition(.dArrive)
       } else {
         Nothing()
@@ -414,6 +423,7 @@ private struct DrivingCard: View {
             if let power { PowerArt(item: power).frame(height: 140) }
           }
         }
+        .padding(.top, 14)
         .transition(.dArrive)
       } else {
         Nothing()
