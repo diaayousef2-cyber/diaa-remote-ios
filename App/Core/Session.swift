@@ -11,6 +11,8 @@ import Observation
   let video = VideoSession()
   let companion = CompanionClient()
   let scenes = SceneStore()
+  let signals = SignalModel()
+  let health = HealthModel()
 
   private(set) var connection = Connection.offline
   private(set) var car: Car?
@@ -101,6 +103,8 @@ import Observation
     video.attach(self)
     companion.attach(self)
     scenes.attach(self)
+    signals.attach(self)
+    health.attach(self)
     commands.attach(self)
     services.wifi.onPath = { [weak self] in self?.pathChanged($0) }
     services.wifi.onServices = { [weak self] in self?.heard($0) }
@@ -470,7 +474,7 @@ import Observation
     saveCars()
     companion.forget(id)
     if car?.id == id { show(nil) }
-    for file in Panel.files(id) + [Self.placeFile(id), SceneStore.file(id)] { services.storage.write(file, nil) }
+    for file in Panel.files(id) + [Self.placeFile(id), SceneStore.file(id), SignalModel.file(id)] { services.storage.write(file, nil) }
     listFound()
   }
 
@@ -501,6 +505,8 @@ import Observation
     controls.open(car: id)
     status.open(car: id)
     scenes.open(car: id)
+    signals.open(car: id)
+    health.open(car: id)
     guard other else { return }
     charge.forget()
     place = next.flatMap { services.storage.read(Self.placeFile($0.id)) }
@@ -543,6 +549,8 @@ import Observation
       companion.end()
       video.disconnected()
       charge.end()
+      signals.end()
+      health.end()
       leave(previous)
     }
     next.transport.router = next.video ? video.router : nil
@@ -555,6 +563,7 @@ import Observation
     charge.begin()
     video.connected()
     companion.begin()
+    signals.begin()
     askPlace()
     measure()
     if next.kind == .bluetooth { seekWifi() } else { learnRadio(welcome.obj("links")) }
@@ -644,6 +653,8 @@ import Observation
     charge.end()
     video.disconnected()
     companion.end()
+    signals.end()
+    health.end()
     if !allowed.isEmpty { allowed = [] }
     if canStream { canStream = false }
     if roundTrip != nil { roundTrip = nil }
@@ -742,7 +753,7 @@ import Observation
     case "stream": return canStream ? nil : unavailable
     case "clipboard": needed = type.hasPrefix("clipboard.file") ? "textFiles" : "clipboard"
     case "files", "capture": needed = "files"
-    case "trips", "logs", "automations", "restart": needed = family
+    case "trips", "logs", "automations", "restart", "weather", "health", "signals", "backup": needed = family
     default: return nil
     }
     return allowed.contains(needed) && (!picture || canStream) ? nil : unavailable
@@ -756,7 +767,7 @@ import Observation
 
   private func patience(_ type: String, _ kind: LinkKind) -> Double {
     if type.hasPrefix("control.") || type.hasPrefix("restart.") || type == "screen.power" { return 30 }
-    if type.hasPrefix("files.") || type.hasPrefix("capture.") { return 60 }
+    if type.hasPrefix("files.") || type.hasPrefix("capture.") || type.hasPrefix("backup.") { return 60 }
     // The first catalog is some kilobytes, and the radio has its own pace.
     return kind == .bluetooth ? (type == "panel.watch" ? 60 : 40) : 15
   }
@@ -772,6 +783,8 @@ import Observation
       status.read(rows)
     case "panel.changed": (row.str("center") == "status" ? status : controls).changed()
     case "charge": charge.read(row)
+    case "signals.values": signals.read(row)
+    case "health.progress", "health.done": health.event(row)
     case "links.changed":
       guard var car else { return }
       learn(row.obj("links"), &car)

@@ -414,4 +414,85 @@ func panelTests() {
     again.session.start()
     equal(again.session.place, session.place)
   }
+
+  // Signals: only what is on screen is watched, one message for a bunch, nothing once it is hidden.
+  do {
+    let (world, session, link) = connected(.wifi), signals = session.signals
+    let speed = SignalInfo(["signal": 7, "name": "Speed", "type": "decimal"])!, name = SignalInfo(["signal": "app:song", "name": "Song", "type": "text"])!
+    check(SignalInfo(["signal": true]) == nil && SignalInfo([:]) == nil)
+    signals.follow(speed, true)
+    signals.follow(name, true)
+    signals.follow(speed, true)
+    equal(signals.followed.map(\.name), ["Speed", "Song"])
+    signals.appear(speed.id)
+    signals.appear(name.id)
+    signals.appear(speed.id)
+    world.timers.pass(0.3)
+    equal(link.all("signals.watch").count, 0)
+    world.timers.pass(0.3)
+    equal(link.all("signals.watch").count, 1)
+    equal(link.last("signals.watch").ints("ids"), [7])
+    equal(link.last("signals.watch").texts("ids"), ["app:song"])
+    link.say(["type": "signals.values", "values": [["signal": 7, "value": 1.5] as Row, ["signal": "app:song", "value": "Blue"] as Row, ["signal": 9, "value": 3] as Row]])
+    link.say(["type": "signals.values", "values": [["signal": 7, "value": 1.5] as Row]])
+    link.say(["type": "signals.values", "values": [["signal": 7, "value": 2] as Row]])
+    let live = signals.live(speed.id)
+    equal(live.points.map(\.value), [1.5, 2])
+    equal(signals.live(name.id).text, "Blue")
+    check(!signals.live(.number(9)).known)
+    link.say(["type": "signals.values", "values": [["signal": 7, "value": NSNull()] as Row]])
+    check(live.known && live.value == nil && live.points.count == 2)
+    signals.disappear(speed.id)
+    world.timers.pass(1)
+    equal(link.all("signals.watch").count, 1)
+    signals.disappear(speed.id)
+    signals.disappear(name.id)
+    world.timers.pass(1)
+    equal((link.last("signals.watch")["ids"] as? [Any])?.count, 0)
+    for i in 0..<60 { signals.appear(.number(100 + i)) }
+    world.timers.pass(1)
+    equal(link.last("signals.watch").ints("ids").count, SignalModel.maxWatched)
+    // A refusal for haste is asked once more; the list is there again after a restart of the app.
+    world.hold = ["signals.watch"]
+    for i in 0..<59 { signals.disappear(.number(100 + i)) }
+    world.timers.pass(1)
+    let asked = link.all("signals.watch").count
+    link.say(["type": "error", "re": link.last("signals.watch").int("id"), "code": "rate_limited", "message": "Slowly"])
+    world.timers.pass(2)
+    equal(link.all("signals.watch").count, asked + 1)
+    let again = World()
+    for (name, data) in world.storage.files { again.storage.write(name, data) }
+    again.session.start()
+    equal(again.session.signals.followed, signals.followed)
+    let point = SignalLive()
+    for i in 0..<1000 { point.read(i, at: Date()) }
+    check(point.points.count <= SignalLive.maxPoints && point.points.last?.value == 999)
+  }
+  // Car health: progress while it runs, the report afterwards, and leaving ends one's own check only.
+  do {
+    let (world, session, link) = connected(.wifi) { $0.hold = ["health.get", "health.scan"] }
+    let health = session.health
+    health.load()
+    health.load()
+    equal(link.all("health.get").count, 1)
+    link.say(["type": "health.get.result", "re": link.last("health.get").int("id"), "running": false, "asleep": false])
+    health.leave()
+    equal(link.all("health.cancel").count, 0)
+    health.scan("modules")
+    health.scan("tyres")
+    equal(link.all("health.scan").map { $0.str("what") }, ["modules"])
+    link.say(["type": "health.progress", "job": "modules", "done": 3, "total": 40, "what": "720"])
+    equal(health.progress, HealthModel.Progress(job: "modules", done: 3, total: 40, what: "720"))
+    health.leave()
+    world.timers.pass(0.1)
+    equal(link.all("health.cancel").count, 1)
+    link.say(["type": "health.done", "ok": true, "message": "Read"])
+    check(health.progress == nil && health.ended?.ok == true)
+    equal(link.all("health.get").count, 2)
+    link.say(["type": "health.get.result", "re": link.last("health.get").int("id"), "running": false, "service": ["days": 40] as Row])
+    equal(health.report.obj("service").int("days"), 40)
+    health.scan("all")
+    link.say(["type": "error", "re": link.last("health.scan").int("id"), "code": "failed", "message": "The car sleeps"])
+    check(health.progress == nil && health.ended?.message == "The car sleeps")
+  }
 }

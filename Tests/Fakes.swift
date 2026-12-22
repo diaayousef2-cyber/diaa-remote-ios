@@ -114,7 +114,7 @@ final class FakeLink: Transport {
       guard let self else { return }
       self.welcomed = true
       var allows = ["controls", "status", "screen", "charging", "restart", "clipboard", "textFiles"]
-      if self.kind == .wifi { allows += ["cameras", "trips", "logs", "automations", "files"] }
+      if self.kind == .wifi { allows += ["cameras", "trips", "logs", "automations", "files", "weather", "health", "signals", "backup"] }
       var row: Row = ["type": "welcome", "allows": allows, "video": self.kind == .wifi, "links": self.world.links, "process": self.world.process, "boot": 1]
       if let id { row["re"] = id }
       self.say(row)
