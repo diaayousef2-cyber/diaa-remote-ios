@@ -467,7 +467,7 @@ private struct TyresCard: View {
   @ViewBuilder private func side(_ place: String) -> some View {
     let wheel = wheel(place)
     let kpa = wheel?.kpa
-    let tint: Color = kpa.map { $0 < 200 ? .dDanger : $0 < 220 || $0 > 320 ? .dAmber : .dSuccess } ?? .dMuted
+    let tint: Color = kpa.map { $0 < 200 || $0 > 300 ? .dDanger : $0 < 220 || $0 > 280 ? .dAmber : .dSuccess } ?? .dMuted
     VStack(spacing: 4) {
       RollingText(text: Words.number(kpa, 0), size: 24, color: tint)
       Text("kPa").font(.caption2).foregroundStyle(Color.dMuted)
@@ -490,16 +490,8 @@ private struct TyresCard: View {
 /// against the others.
 private struct CellsCard: View {
   let battery: Row
-  @State private var open: Int?
 
-  private var modules: [[Row]] {
-    (battery["modules"] as? [Any] ?? []).compactMap { entry in
-      (entry as? [Any])?.compactMap { $0 as? Row } ?? (entry as? Row)?.rows("lines")
-    }
-  }
-
-  private static func number(_ line: Row?) -> Double? {
-    guard let line else { return nil }
+  private static func number(_ line: Row) -> Double? {
     if let plain = line.num("value") { return plain }
     let text = line.str("value")
     guard let at = text.range(of: #"-?\d+(?:\.\d+)?"#, options: .regularExpression) else { return nil }
@@ -511,8 +503,8 @@ private struct CellsCard: View {
   }
 
   var body: some View {
-    let modules = modules
-    let first = modules.map { Self.number($0.first) }
+    let modules = battery.rows("modules")
+    let first = modules.map(Self.number)
     let known = first.compactMap { $0 }
     let low = known.min() ?? 0
     let span = max(0.0001, (known.max() ?? 0) - low)
@@ -524,15 +516,13 @@ private struct CellsCard: View {
         ForEach(Array(battery.rows("lines").enumerated()), id: \.offset) { _, line in fact(line) }
       }
       if !modules.isEmpty {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 62), spacing: 6)], spacing: 6) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 6)], spacing: 6) {
           ForEach(modules.indices, id: \.self) { i in
-            pack(i, modules[i], first[i].map { ($0 - low) / span })
+            pack(modules[i], first[i].map { ($0 - low) / span })
           }
         }
-        if let open, modules.indices.contains(open) { details(open, modules[open]).transition(.dArrive) }
       }
     }
-    .animation(.dSmooth, value: open)
   }
 
   private func fact(_ line: Row) -> some View {
@@ -554,43 +544,20 @@ private struct CellsCard: View {
     .accessibilityElement(children: .combine)
   }
 
-  private func pack(_ i: Int, _ lines: [Row], _ part: Double?) -> some View {
-    let warn = lines.contains { $0.flag("warn") }
-    let on = open == i
+  private func pack(_ line: Row, _ part: Double?) -> some View {
+    let warn = line.flag("warn")
     let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
     let tint: Color = warn ? .dDanger : .dElectric
-    return Button {
-      Haptic.select()
-      open = on ? nil : i
-    } label: {
-      VStack(spacing: 2) {
-        Text("\(i + 1)").font(.caption2).foregroundStyle(Color.dMuted)
-        Text(lines.first.map(words) ?? "–").font(.caption2.weight(.bold)).monospacedDigit()
-          .foregroundStyle(Color.dText).lineLimit(1).minimumScaleFactor(0.6)
-      }
-      .frame(maxWidth: .infinity).padding(.vertical, 8).padding(.horizontal, 3)
-      .background(shape.fill(tint.opacity(part == nil ? 0.08 : 0.14 + 0.4 * (part ?? 0))))
-      .overlay { shape.strokeBorder(on ? Color.dText : tint.opacity(warn ? 1 : 0.35), lineWidth: on || warn ? 2 : 1) }
+    return VStack(spacing: 2) {
+      Text(line.str("label")).font(.caption2).foregroundStyle(Color.dMuted)
+        .lineLimit(1).minimumScaleFactor(0.6)
+      Text(words(line)).font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(Color.dText)
+        .lineLimit(1).minimumScaleFactor(0.6)
     }
-    .buttonStyle(PressableStyle(haptic: false))
-    .accessibilityLabel("Battery module \(i + 1)")
-  }
-
-  private func details(_ i: Int, _ lines: [Row]) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
-      Text("Module \(i + 1)").font(.subheadline.weight(.bold)).foregroundStyle(Color.dText)
-      ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-        HStack {
-          Text(line.str("label")).foregroundStyle(Color.dMuted)
-          Spacer()
-          Text(words(line)).fontWeight(.semibold).monospacedDigit()
-            .foregroundStyle(line.flag("warn") ? Color.dDanger : Color.dText)
-        }
-        .font(.footnote)
-      }
-    }
-    .padding(12)
-    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.dSurfaceAlt))
+    .frame(maxWidth: .infinity).padding(.vertical, 9).padding(.horizontal, 5)
+    .background(shape.fill(tint.opacity(part == nil ? 0.08 : 0.14 + 0.4 * (part ?? 0))))
+    .overlay { shape.strokeBorder(tint.opacity(warn ? 1 : 0.35), lineWidth: warn ? 2 : 1) }
+    .accessibilityElement(children: .combine)
   }
 }
 
@@ -628,24 +595,19 @@ private struct HeadUnitCard: View {
 private struct ServiceCard: View {
   let report: Row
 
-  private var warnings: [String] {
-    let texts = report.texts("warnings")
-    if !texts.isEmpty { return texts }
-    return report.rows("warnings").map { $0.str("text").isEmpty ? $0.str("name") : $0.str("text") }
-      .filter { !$0.isEmpty }
-  }
-
   var body: some View {
     let service = report.obj("service")
-    let warnings = warnings
-    if !service.isEmpty || !warnings.isEmpty {
+    let warnings = report.int("warnings")
+    if !service.isEmpty || warnings > 0 {
       Card("Service", systemImage: "wrench.and.screwdriver.fill") {
         HStack(spacing: 12) {
           if let days = service.whole("days") { due("\(days)", "days", "calendar", days < 14) }
           if let km = service.whole("km") { due(km.formatted(), "km", "road.lanes", km < 500) }
         }
-        ForEach(warnings, id: \.self) { text in
-          Banner(text: text, symbol: "exclamationmark.triangle.fill", tint: .dAmber)
+        if warnings > 0 {
+          Banner(
+            text: warnings == 1 ? "1 warning on the cluster" : "\(warnings) warnings on the cluster",
+            symbol: "exclamationmark.triangle.fill", tint: .dAmber)
         }
       }
     }

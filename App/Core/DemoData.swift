@@ -325,12 +325,9 @@
         if unit.0 == "7D0" { row["why"] = "Asleep" }
         return row
       }
-      let packs = (0..<18).map { i -> [Row] in
+      let packs = (0..<18).map { i -> Row in
         let volts = 3.302 + 0.004 * sin(Double(i) * 1.7) - (i == 11 ? 0.03 : 0)
-        return [
-          line("Lowest cell", String(format: "%.3f V", volts), i == 11),
-          line("Highest cell", String(format: "%.3f V", volts + 0.006)), line("Temperature", "\(29 + i % 4) °C"),
-        ]
+        return line("Module \(i + 1)", String(format: "%.3f V", volts), i == 11)
       }
       let names = ["ADB", "Storage", "Memory", "Signals service", "Bluetooth", "Wi-Fi", "Cameras", "Clock", "Permissions"]
       let checks = names.map { ["check": $0.lowercased(), "name": $0, "failing": $0 == "Storage"] as Row }
@@ -346,7 +343,7 @@
         "running": false, "asleep": false, "scan": ["at": now - 3 * hour, "modules": modules] as Row,
         "headUnit": ["at": now - 26 * hour, "failing": 1, "checks": checks] as Row,
         "battery": ["at": now - 50 * minute, "answered": true, "lines": lines, "modules": packs] as Row,
-        "tyres": ["at": now - 50 * minute, "sensors": sensors] as Row, "service": ["days": 143, "km": 6320] as Row,
+        "tyres": ["at": now - 50 * minute, "sensors": sensors] as Row, "service": ["days": 143, "km": 6320] as Row, "warnings": 1,
       ]
     }
 

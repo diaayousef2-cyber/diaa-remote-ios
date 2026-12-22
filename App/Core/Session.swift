@@ -767,7 +767,9 @@ import Observation
 
   private func patience(_ type: String, _ kind: LinkKind) -> Double {
     if type.hasPrefix("control.") || type.hasPrefix("restart.") || type == "screen.power" { return 30 }
-    if type.hasPrefix("files.") || type.hasPrefix("capture.") || type.hasPrefix("backup.") { return 60 }
+    // The car packs its whole vault first.
+    if type.hasPrefix("backup.") { return 240 }
+    if type.hasPrefix("files.") || type.hasPrefix("capture.") { return 60 }
     // The first catalog is some kilobytes, and the radio has its own pace.
     return kind == .bluetooth ? (type == "panel.watch" ? 60 : 40) : 15
   }

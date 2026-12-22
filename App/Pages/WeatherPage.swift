@@ -139,8 +139,8 @@ struct WeatherPage: View {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = zone
     for day in days {
-      guard let rise = SunTime.date(day["sunrise"], day: day.str("day"), zone: zone),
-        let set = SunTime.date(day["sunset"], day: day.str("day"), zone: zone),
+      guard let rise = day.whole("sunrise").map(Words.date),
+        let set = day.whole("sunset").map(Words.date),
         calendar.isDate(rise, inSameDayAs: date)
       else { continue }
       return date < rise || date > set
@@ -177,21 +177,8 @@ struct WeatherPage: View {
   }
 }
 
-/// Sunrise and sunset come as a time stamp or as the clock of the place.
+/// Times at the place of the forecast.
 enum SunTime {
-  static func date(_ value: Any?, day: String, zone: TimeZone) -> Date? {
-    let row: Row = ["v": value ?? NSNull()]
-    if let ms = row.whole("v"), ms > 1_000_000_000 { return Words.date(ms) }
-    let clock = String(row.str("v").suffix(5))
-    let parts = clock.split(separator: ":").compactMap { Int($0) }
-    let date = day.split(separator: "-").compactMap { Int($0) }
-    guard parts.count == 2, date.count == 3 else { return nil }
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = zone
-    return calendar.date(
-      from: DateComponents(year: date[0], month: date[1], day: date[2], hour: parts[0], minute: parts[1]))
-  }
-
   static func clock(_ date: Date, _ zone: TimeZone) -> String {
     var style = Date.FormatStyle(date: .omitted, time: .shortened)
     style.timeZone = zone
@@ -451,8 +438,8 @@ private struct SunCard: View {
   let zone: TimeZone
 
   var body: some View {
-    if let rise = SunTime.date(day["sunrise"], day: day.str("day"), zone: zone),
-      let set = SunTime.date(day["sunset"], day: day.str("day"), zone: zone), set > rise
+    if let rise = day.whole("sunrise").map(Words.date),
+      let set = day.whole("sunset").map(Words.date), set > rise
     {
       TimelineView(.everyMinute) { context in
         let part = context.date.timeIntervalSince(rise) / set.timeIntervalSince(rise)
