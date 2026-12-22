@@ -392,28 +392,16 @@ private struct RuleFlow: View {
 
   var body: some View {
     let tint = Rule.tint(kind: rule.kind)
-    FlowLayout(spacing: 7) {
-      Image(systemName: Rule.symbol(kind: rule.kind)).font(.footnote.weight(.bold)).foregroundStyle(.white)
-        .frame(width: 32, height: 32).background(Circle().fill(tint))
-      if !rule.trigger.isEmpty { FactChip(text: rule.trigger, symbol: "hand.point.up.fill", tint: tint) }
-      if rule.section == "FACE" { FactChip(text: "One person", symbol: "faceid", tint: .dPurple) }
-      if rule.runWhen == "ASLEEP" { FactChip(text: "Asleep", symbol: "moon.zzz.fill", tint: .dPurple) }
-      if rule.runWhen == "ALWAYS" { FactChip(text: "Also asleep", symbol: "moon.fill", tint: .dPurple) }
-      ForEach(rule.conditions.indices, id: \.self) { i in
-        FactChip(text: rule.conditions[i], symbol: "line.3.horizontal.decrease", tint: .dBlue)
-      }
-      Image(systemName: "arrow.forward").font(.footnote.weight(.bold)).foregroundStyle(Color.dMuted)
-        .frame(height: 32)
-      if rule.actions.isEmpty {
-        action(ScriptWords.Look(title: "Actions", symbol: "gearshape.fill", tint: .dAccent))
-      }
-      ForEach(rule.actions.indices, id: \.self) { i in action(ScriptWords.look(rule.actions[i])) }
-      if rule.more > 0 {
-        Text("+\(rule.more)").font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(Color.dMuted)
-          .frame(height: 32)
-      }
-      if rule.tracksDone && rule.done {
-        FactChip(text: "Done", symbol: "checkmark", tint: .dSuccess)
+    // On one line with as many actions as fit; only a long list of conditions takes a second one.
+    ViewThatFits(in: .horizontal) {
+      line(tint, 9)
+      line(tint, 5)
+      line(tint, 4)
+      line(tint, 3)
+      line(tint, 2)
+      VStack(alignment: .leading, spacing: 8) {
+        FlowLayout(spacing: 7) { start(tint) }
+        HStack(spacing: 7) { finish(6) }
       }
     }
     .opacity(rule.enabled ? 1 : 0.55)
@@ -422,6 +410,42 @@ private struct RuleFlow: View {
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(words)
     .accessibilityHint("Opens the automation")
+  }
+
+  private func line(_ tint: Color, _ most: Int) -> some View {
+    HStack(spacing: 7) {
+      start(tint)
+      finish(most)
+    }
+  }
+
+  /// What sets it off, and what must be true.
+  @ViewBuilder private func start(_ tint: Color) -> some View {
+    Image(systemName: Rule.symbol(kind: rule.kind)).font(.footnote.weight(.bold)).foregroundStyle(.white)
+      .frame(width: 32, height: 32).background(Circle().fill(tint))
+    if !rule.trigger.isEmpty { FactChip(text: rule.trigger, symbol: "hand.point.up.fill", tint: tint) }
+    if rule.section == "FACE" { FactChip(text: "One person", symbol: "faceid", tint: .dPurple) }
+    if rule.runWhen == "ASLEEP" { FactChip(text: "Asleep", symbol: "moon.zzz.fill", tint: .dPurple) }
+    if rule.runWhen == "ALWAYS" { FactChip(text: "Also asleep", symbol: "moon.fill", tint: .dPurple) }
+    ForEach(rule.conditions.indices, id: \.self) { i in
+      FactChip(text: rule.conditions[i], symbol: "line.3.horizontal.decrease", tint: .dBlue)
+    }
+  }
+
+  /// What it then does: the first actions, and how many more there are.
+  @ViewBuilder private func finish(_ most: Int) -> some View {
+    let shown = min(most, rule.actions.count)
+    let rest = rule.actions.count - shown + rule.more
+    Image(systemName: "arrow.forward").font(.footnote.weight(.bold)).foregroundStyle(Color.dMuted)
+      .frame(height: 32)
+    if rule.actions.isEmpty {
+      action(ScriptWords.Look(title: "Actions", symbol: "gearshape.fill", tint: .dAccent))
+    }
+    ForEach(0..<shown, id: \.self) { i in action(ScriptWords.look(rule.actions[i])) }
+    if rest > 0 {
+      Text("+\(rest)").font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(Color.dMuted).fixedSize()
+    }
+    if rule.tracksDone && rule.done { FactChip(text: "Done", symbol: "checkmark", tint: .dSuccess) }
   }
 
   private func action(_ look: ScriptWords.Look) -> some View {

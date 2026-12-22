@@ -355,7 +355,7 @@ struct NoticeToggle: View {
 
   var body: some View {
     Toggle(isOn: Binding(get: { alerts }, set: { turn($0) })) {
-      Label("Tell me when charging ends", systemImage: "bell.badge")
+      SettingLabel(title: "When charging ends", note: "While the app is connected to the car", symbol: "bell.badge")
     }
     .tint(Color.dAccent)
   }

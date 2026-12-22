@@ -62,7 +62,7 @@ struct GaragePage: View {
     if session.connection != .offline { LinkCard().transition(.dArrive) }
     if let problem = session.bluetoothProblem { BluetoothHint(problem: problem).transition(.dArrive) }
     if !session.online && (welcome || fresh.isEmpty) {
-      Radar(found: session.found.count).frame(height: 190).appearStagger(1)
+      Radar().frame(height: 216).appearStagger(1)
     }
     if !fresh.isEmpty {
       VStack(alignment: .leading, spacing: 10) {
@@ -170,14 +170,17 @@ private struct LinkQuality: View {
 
   var body: some View {
     VStack(spacing: 12) {
-      HStack(alignment: .bottom) {
-        VStack(alignment: .leading, spacing: 1) {
-          RollingText(
-            text: session.roundTrip.map { "\($0) ms" } ?? "–", size: 24, color: Self.tint(session.roundTrip))
-          Text("Delay").font(.caption2).foregroundStyle(Color.dMuted)
+      // Not measured yet, or not at all: then nothing is said about it.
+      if let delay = session.roundTrip {
+        HStack(alignment: .bottom) {
+          VStack(alignment: .leading, spacing: 1) {
+            RollingText(text: "\(delay) ms", size: 24, color: Self.tint(delay))
+            Text("Delay").font(.caption2).foregroundStyle(Color.dMuted)
+          }
+          Spacer()
+          DelayBars(delays: delays)
         }
-        Spacer()
-        DelayBars(delays: delays)
+        .transition(.dArrive)
       }
       HStack(spacing: 10) {
         traffic("Received", session.bytesReceived, "arrow.down", .dBlue)
@@ -186,6 +189,7 @@ private struct LinkQuality: View {
     }
     .padding(12)
     .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.dSurfaceAlt.opacity(0.6)))
+    .animation(.dSmooth, value: session.roundTrip == nil)
     .onChange(of: session.bytesReceived) { _, _ in
       guard let ms = session.roundTrip else { return }
       withAnimation(.dSnappy) { delays = Array((delays + [ms]).suffix(24)) }
@@ -336,8 +340,17 @@ private struct SavedCarRow: View {
 // MARK: - Searching
 
 private struct Radar: View {
-  let found: Int
   var body: some View {
+    VStack(spacing: 10) {
+      rings
+      Text("Looking on Wi-Fi and Bluetooth").font(.footnote.weight(.medium)).foregroundStyle(Color.dMuted)
+    }
+    .frame(maxWidth: .infinity)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel("Looking for cars on Wi-Fi and Bluetooth")
+  }
+
+  private var rings: some View {
     ZStack {
       Ambient(active: true) { time in
         Canvas { context, size in
@@ -359,12 +372,6 @@ private struct Radar: View {
         .frame(width: 66, height: 66)
         .background(Circle().fill(Color.dAccent))
     }
-    .overlay(alignment: .bottom) {
-      Text("Looking on Wi-Fi and Bluetooth").font(.footnote.weight(.medium)).foregroundStyle(Color.dMuted)
-    }
-    .frame(maxWidth: .infinity)
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel("Looking for cars on Wi-Fi and Bluetooth")
   }
 }
 

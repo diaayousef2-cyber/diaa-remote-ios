@@ -106,7 +106,7 @@ struct WeatherPage: View {
     HoursCard(hours: report.rows("hours"), zone: zone) { isNight($0, days) }
     DaysCard(days: days)
     if let today = days.first { SunCard(day: today, zone: zone) }
-    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
+    Tiles(minimum: 150, spacing: 12) {
       WindTile(now: now)
       if let humidity = now.num("humidity") { gauge("Humidity", humidity, 100, "%", "humidity.fill", .dBlue) }
       if let uv = now.num("uv") { gauge("UV", uv, 11, "", "sun.max.fill", uvTint(uv)) }

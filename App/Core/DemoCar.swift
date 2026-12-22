@@ -6,7 +6,7 @@
   /// and answers controls, charging and the pages with samples.
   final class DemoCar {
     let queue = DispatchQueue(label: "com.diaa.remote.demo")
-    let id = "demo-car", name = "Song L", token = "demo-token-demo-token", device = "demo-device"
+    let id = DemoCar.serial == 0 ? "demo-car" : "demo-car-\(DemoCar.serial)", name = "Song L", token = "demo-token-demo-token", device = "demo-device"
     static let pin = String(repeating: "ab", count: 32)
     static let address = "192.168.1.20", radio = "00000000-0000-0000-0000-00000000D1AA"
 
@@ -41,11 +41,15 @@
       }
     }
 
-    /// What it is to be: "-busy", "-edit", "-ble", "-new" and what the interface reads.
+    /// What it is to be: "-drive" (else it stands at the charger), "-busy", "-edit", "-ble", "-new" and
+    /// what the interface reads.
     static var arguments = CommandLine.arguments
+    /// Told apart from the demo cars before it, when there are several in one run.
+    static var serial = 0
 
     static func session(timers: Timers) -> Session {
       let car = DemoCar(folder: ProcessInfo.processInfo.environment["DIAA_DEMO_DIR"])
+      if !arguments.contains("-drive") { car.park() }
       if arguments.contains("-busy") { car.disturb() }
       if arguments.contains("-edit") { car.editing = 5 }
       let session = Session(
@@ -286,13 +290,30 @@
         "parking": ["fl": 60, "flm": 28, "frm": 31, "fr": 90, "rl": 120], "seats": ["heat_d": 3, "vent_d": 1, "heat_p": 2, "vent_p": 1, "wheel": 2],
         "air": ["inside": 52, "outside": 140], "speed": ["speed": 0],
       ]
+      show(live)
+      still = true
+    }
+
+    /// At the charger, in P, everything at rest.
+    func park() {
+      show([
+        "speed": ["speed": 0], "gear": ["gear": 1], "power": ["amp": -17.2], "pedals": ["accelerator": 0, "brake": 0],
+        "energy_flow": ["state": 0], "slope": ["slope": 0], "battery": ["charging": 1, "hours": 1, "minutes": 40],
+      ])
+      for item in panels["status"]?.obj("catalog").rows("items") ?? [] {
+        let now = ["Speedometer": 0, "Gear now": 1, "Power": 6, "Pedals": 0, "Charging": 1, "Slope": 0][item.str("name")]
+        if let now { readings[item.int("id")]?["v"] = now }
+      }
+      still = true
+    }
+
+    private func show(_ live: [String: Row]) {
       for item in panels["status"]?.obj("catalog").rows("items") ?? [] {
         guard let parts = live[item.str("art")] else { continue }
         var row = readings[item.int("id")] ?? [:]
         row["live"] = row.obj("live").merging(parts) { $1 }
         readings[item.int("id")] = row
       }
-      still = true
     }
 
     private func whole(_ id: Int, _ peer: Peer) -> Row {

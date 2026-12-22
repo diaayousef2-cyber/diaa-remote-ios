@@ -86,9 +86,10 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
     }
   }
 
-  var note: String {
+  /// What it is for, in the words of the current link.
+  func note(files: Bool) -> String {
     switch self {
-    case .share: return "Text, links, files and photos between phone and car"
+    case .share: return files ? "Text, files and photos, both ways" : "Text and links, both ways"
     case .trips: return "Drives, routes, energy and records"
     case .automations: return "What the car does by itself"
     case .logs: return "What DiaaTool did and when"
@@ -334,20 +335,12 @@ struct PageView: View {
 
   var body: some View {
     // Another car has other items: its pages begin anew.
-    shown
+    content
       .id(session.car?.id ?? "")
       .toolbar {
         ToolbarItem(placement: root ? .topBarLeading : .topBarTrailing) { ConnectionPill() }
       }
       .navigationBarTitleDisplayMode(.inline)
-  }
-
-  @ViewBuilder private var shown: some View {
-    #if DEBUG
-      content.defaultScrollAnchor(Demo.show == "bottom" ? .bottom : nil)
-    #else
-      content
-    #endif
   }
 
   @ViewBuilder private var content: some View {
@@ -416,13 +409,11 @@ struct MorePage: View {
 private struct MoreGroup: View {
   let name: String
   let pages: [Page]
-  @Environment(\.dynamicTypeSize) private var type
 
   var body: some View {
-    let least: CGFloat = type.isAccessibilitySize ? 280 : 156
     VStack(alignment: .leading, spacing: 10) {
       CardTitle(title: name)
-      LazyVGrid(columns: [GridItem(.adaptive(minimum: least), spacing: 10)], spacing: 10) {
+      Tiles {
         ForEach(pages) { page in
           NavigationLink(value: page) { MoreTile(page: page) }
             .buttonStyle(PressableStyle())
@@ -435,6 +426,7 @@ private struct MoreGroup: View {
 
 private struct MoreTile: View {
   let page: Page
+  @Environment(Session.self) private var session
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       Image(systemName: page.symbol)
@@ -445,12 +437,11 @@ private struct MoreTile: View {
         .accessibilityHidden(true)
       VStack(alignment: .leading, spacing: 3) {
         Text(page.title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.dText)
-        Text(page.note).font(.caption).foregroundStyle(Color.dMuted)
-          .lineLimit(2, reservesSpace: true)
+        Text(page.note(files: session.can("files"))).font(.caption).foregroundStyle(Color.dMuted)
       }
       .multilineTextAlignment(.leading)
     }
-    .frame(maxWidth: .infinity, alignment: .leading)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .padding(14)
     .cardSurface(tint: page.tint)
     .accessibilityElement(children: .combine)

@@ -180,7 +180,7 @@ private struct CameraGrid: View {
   private func section(_ name: String, _ cameras: [CameraInfo]) -> some View {
     VStack(alignment: .leading, spacing: 10) {
       CardTitle(title: name)
-      LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
+      Tiles(minimum: 150, spacing: 12) {
         ForEach(Array(cameras.enumerated()), id: \.element.id) { i, camera in
           Button { open(camera) } label: { CameraCard(camera: camera, still: live.stills[camera.id]) }
             .buttonStyle(PressableStyle())

@@ -11,10 +11,10 @@ struct OverviewCards: View {
   var body: some View {
     Group {
       if overview.isEmpty {
-        Color.clear.frame(height: 1).padding(.bottom, -15)
+        Nothing()
       } else {
         VStack(spacing: 14) {
-          LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 14)], spacing: 14) {
+          Tiles(minimum: 150, spacing: 14) {
             if !overview.obj("weather").isEmpty {
               tile(.weather) { WeatherTile(weather: overview.obj("weather")) }
             }
@@ -105,7 +105,7 @@ private struct WeatherTile: View {
       }
       .lineLimit(1)
     }
-    .frame(maxWidth: .infinity, minHeight: 86, alignment: .leading)
+    .frame(maxWidth: .infinity, minHeight: 86, maxHeight: .infinity, alignment: .topLeading)
     .padding(14)
     .background {
       LinearGradient(
@@ -139,7 +139,7 @@ private struct HealthTile: View {
       Text(note(service, warnings)).font(.caption.weight(.medium)).foregroundStyle(Color.dMuted).lineLimit(1)
         .minimumScaleFactor(0.8)
     }
-    .frame(maxWidth: .infinity, minHeight: 86, alignment: .leading)
+    .frame(maxWidth: .infinity, minHeight: 86, maxHeight: .infinity, alignment: .topLeading)
     .padding(14)
     .cardSurface(tint: bad ? tint : nil)
     .accessibilityElement(children: .combine)

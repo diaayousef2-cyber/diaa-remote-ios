@@ -50,9 +50,8 @@ extension View {
     frame(maxWidth: width).padding(Metrics.margin).frame(maxWidth: .infinity)
   }
 
-  func fieldSurface() -> some View {
-    padding(.horizontal, 14).padding(.vertical, 11)
-      .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.dSurfaceAlt))
+  func fieldSurface(radius: CGFloat = 14) -> some View {
+    padding(.horizontal, 14).padding(.vertical, 11).cardSurface(radius: radius)
   }
 }
 
@@ -154,7 +153,7 @@ struct SearchField: View {
           .labelStyle(.iconOnly).foregroundStyle(Color.dMuted).transition(.dMorph)
       }
     }
-    .fieldSurface()
+    .fieldSurface(radius: 22)
     .animation(.dSnappy, value: text.isEmpty)
     .contentShape(Rectangle())
     .onTapGesture { focused = true }
@@ -193,7 +192,7 @@ enum Words {
   static func duration(_ ms: Int) -> String {
     let minutes = max(0, ms / 60000)
     if minutes < 60 { return "\(minutes) min" }
-    return "\(minutes / 60) h \(minutes % 60) min"
+    return "\(minutes / 60) h" + (minutes % 60 == 0 ? "" : " \(minutes % 60) min")
   }
 
   static func number(_ value: Double?, _ digits: Int = 1) -> String {

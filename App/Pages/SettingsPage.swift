@@ -38,12 +38,15 @@ struct SettingsPage: View {
           .buttonStyle(PressableStyle())
         }
         .appearStagger(1)
-        Card("Live picture", systemImage: "play.rectangle") {
-          option("Keep the phone awake", "While a picture from the car plays", "sun.max", $keepAwake)
-          option("Mouse shortcuts", "Right click goes back, middle click goes home", "computermouse", $mouse)
-          option("Always use H.264", "Needs more data. Only if the picture has faults", "film", $avc)
+        // The picture is a thing of Wi-Fi.
+        if session.kind != .bluetooth {
+          Card("Live picture", systemImage: "play.rectangle") {
+            option("Keep the phone awake", "While a picture from the car plays", "sun.max", $keepAwake)
+            option("Mouse shortcuts", "Right click goes back, middle click goes home", "computermouse", $mouse)
+            option("Always use H.264", "Needs more data. Only if the picture has faults", "film", $avc)
+          }
+          .appearStagger(2)
         }
-        .appearStagger(2)
         Card("Notices", systemImage: "bell") { NoticeToggle() }.appearStagger(3)
         storage.appearStagger(4)
         about.appearStagger(5)
@@ -101,7 +104,7 @@ struct SettingsPage: View {
   }
 }
 
-private struct SettingLabel: View {
+struct SettingLabel: View {
   let title: String
   let note: String
   let symbol: String

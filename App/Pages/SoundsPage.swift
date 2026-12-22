@@ -53,7 +53,7 @@ struct SoundsPage: View {
   private var moments: some View {
     VStack(alignment: .leading, spacing: 10) {
       CardTitle(title: "When", systemImage: "bell.and.waves.left.and.right.fill")
-      LazyVGrid(columns: [GridItem(.adaptive(minimum: 156), spacing: 10)], spacing: 10) {
+      Tiles {
         ForEach(Self.events, id: \.id) { event in
           Menu {
             Picker(event.name, selection: Binding(get: { assigned[event.id] ?? "none" }, set: { assign(event.id, $0) })) {

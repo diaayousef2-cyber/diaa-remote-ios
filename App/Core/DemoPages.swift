@@ -53,11 +53,11 @@
       return [
         "car": "on", "version": "6.0.0", "sleepMode": false, "playlist": true, "warnings": 1,
         "trip": ["live": false, "start": now - 3 * hour, "end": now - 3 * hour + 34 * 60_000, "duration": 34 * 60_000, "km": 18.4, "from": "Home", "to": "Office", "socStart": 80, "socEnd": 69] as Row,
-        "weather": ["temperature": 34, "code": 1, "family": "partly", "text": "Partly cloudy", "place": "Dubai Marina", "at": now - 600_000] as Row,
+        "weather": ["temperature": 29, "code": 1, "family": "partly", "text": "Partly cloudy", "place": "Marina", "at": now - 600_000] as Row,
         "faults": ["at": now - 26 * hour, "active": 1, "pending": 0, "stored": 3, "modules": 2] as Row,
-        "service": ["days": 122, "km": 4_150] as Row,
+        "service": ["days": 143, "km": 6_320] as Row,
         "automations": [
-          "active": true, "on": 14, "running": 1, "failing": 1, "broken": 0, "ranToday": 23, "failedToday": 1,
+          "active": true, "on": 7, "running": 1, "failing": 1, "broken": 0, "ranToday": 23, "failedToday": 1,
           "rows": [
             ["automation": 9, "name": "Cool the cabin at 35°", "problem": "Line 4: unknown signal", "at": now - 900_000] as Row,
             ["automation": 1, "name": "Fold mirrors when locked", "at": now - 2 * hour] as Row,

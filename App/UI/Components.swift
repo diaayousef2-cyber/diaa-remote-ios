@@ -357,9 +357,16 @@ struct Ambient<Content: View>: View {
   @Environment(\.scenePhase) private var scene
   @State private var shown = false
 
+  private var interval: Double {
+    #if DEBUG
+      if Tour.still { return 0.5 }
+    #endif
+    return 1 / fps
+  }
+
   var body: some View {
     let running: Bool = active && shown && !reduce && scene == .active
-    TimelineView(.animation(minimumInterval: 1 / fps, paused: !running)) { context in
+    TimelineView(.animation(minimumInterval: interval, paused: !running)) { context in
       content(context.date.timeIntervalSinceReferenceDate)
     }
     .onAppear { shown = true }
@@ -568,6 +575,7 @@ struct Chip: View {
   let title: String
   let on: Bool
   let action: () -> Void
+  @Environment(\.nested) private var nested
 
   var body: some View {
     Button {
@@ -578,12 +586,71 @@ struct Chip: View {
         .font(.footnote.weight(.semibold))
         .foregroundStyle(on ? Color.dOnAccent : Color.dText)
         .padding(.horizontal, 14).padding(.vertical, 9)
-        .background(Capsule().fill(on ? Color.dAccent : Color.dSurfaceAlt))
+        .background(Capsule().fill(on ? Color.dAccent : nested ? Color.dSurfaceAlt : Color.dSurface))
+        .overlay { Capsule().strokeBorder(Color.dBorder.opacity(on ? 0 : 0.5), lineWidth: 0.5) }
         .contentShape(Capsule())
     }
     .buttonStyle(PressableStyle(haptic: false))
     .animation(.dSnappy, value: on)
     .accessibilityAddTraits(on ? .isSelected : [])
+  }
+}
+
+/// Tiles in columns without a hole at the end: a last row that is not full shares its width.
+/// Everything in it is on screen at once, so it is for a handful of tiles; long lists stay lazy.
+struct Tiles<Content: View>: View {
+  var minimum: CGFloat = 156
+  var spacing: CGFloat = 10
+  @ViewBuilder let content: Content
+  @Environment(\.dynamicTypeSize) private var type
+
+  var body: some View {
+    FilledGrid(minimum: minimum * (type.isAccessibilitySize ? 1.8 : type >= .xxLarge ? 1.15 : 1), spacing: spacing) {
+      content
+    }
+  }
+}
+
+private struct FilledGrid: Layout {
+  let minimum: CGFloat
+  let spacing: CGFloat
+
+  /// How many tiles each row has: as even as possible, the longer rows first.
+  private func rows(_ width: CGFloat, _ count: Int) -> [Int] {
+    guard count > 0 else { return [] }
+    let columns: Int = max(1, Int((width + spacing) / (minimum + spacing)))
+    let lines: Int = (count + columns - 1) / columns
+    // Two columns stay two columns: only the last tile may be alone.
+    if columns <= 2 { return (0..<lines).map { min(columns, count - $0 * columns) } }
+    return (0..<lines).map { count / lines + ($0 < count % lines ? 1 : 0) }
+  }
+
+  private func arrange(_ width: CGFloat, _ subviews: Subviews) -> [CGRect] {
+    var frames: [CGRect] = []
+    var y: CGFloat = 0
+    for amount in rows(width, subviews.count) {
+      let each: CGFloat = max(0, (width - spacing * CGFloat(amount - 1)) / CGFloat(amount))
+      let row = subviews[frames.count..<(frames.count + amount)]
+      let height: CGFloat = row.map { $0.sizeThatFits(ProposedViewSize(width: each, height: nil)).height }.max() ?? 0
+      for i in 0..<amount {
+        frames.append(CGRect(x: (each + spacing) * CGFloat(i), y: y, width: each, height: height))
+      }
+      y += height + spacing
+    }
+    return frames
+  }
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let asked: CGFloat = proposal.width ?? minimum * 2 + spacing
+    let width: CGFloat = asked.isFinite ? asked : (minimum + spacing) * CGFloat(max(1, subviews.count))
+    return CGSize(width: width, height: arrange(width, subviews).last?.maxY ?? 0)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    for (i, frame) in arrange(bounds.width, subviews).enumerated() {
+      subviews[i].place(
+        at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: ProposedViewSize(frame.size))
+    }
   }
 }
 

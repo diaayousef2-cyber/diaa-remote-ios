@@ -257,7 +257,7 @@ struct DestinationPage: View {
   private var finder: some View {
     VStack(spacing: 8) {
       HStack(spacing: 8) {
-        SearchField(prompt: "Place, address, link or coordinates", text: $text)
+        SearchField(prompt: "Place, address or link", text: $text)
         PasteButton(payloadType: String.self) { texts in
           let first = texts.first ?? ""
           Task { @MainActor in text = first }

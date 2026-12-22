@@ -13,12 +13,14 @@
 
     /// What follows "<word>:".
     static func after(_ word: String) -> String? {
-      show.hasPrefix(word + ":") ? String(show.dropFirst(word.count + 1)) : nil
+      let first = show.split(separator: "+").first.map(String.init) ?? ""
+      return first.hasPrefix(word + ":") ? String(first.dropFirst(word.count + 1)) : nil
     }
 
-    static func scroll(_ proxy: ScrollViewProxy, _ sections: [PanelSection]) async {
-      guard let name = after("scroll"), let section = sections.first(where: { $0.name == name }) else { return }
+    static func scroll(_ proxy: ScrollViewProxy, _ panel: Panel) async {
+      guard let name = after("scroll") else { return }
       try? await Task.sleep(for: .seconds(1))
+      guard let section = panel.sections.first(where: { $0.name == name }) else { return }
       proxy.scrollTo(section.id, anchor: .top)
     }
 

@@ -1,6 +1,6 @@
 home-dark|dark|home||
 controls-dark|dark|controls||
-status-dark|dark|status||
+status-dark|dark|status||drive
 charging-dark|dark|charging||
 trips-dark|dark|trips||
 settings-dark|dark|settings||
@@ -21,5 +21,10 @@ busy-home|light|||busy
 themes-dark|dark|themes||
 weather-light|light|weather||
 seats-dark|dark|seats||
+trip|dark|trips|trip:9|wait4
+rule|light|automations|rule:9|wait4
+sounds-dark|dark|sounds||
+signals-light|light|signals|follow|wait4
+pair|dark||pair:fingerprint|new wait4
 health-dark|dark|health||
 features-light|light|features||

@@ -37,7 +37,10 @@ go() { # a line of the tour; fails after 25 s
   printf '%s' "$1" >"$talk/next.part"
   mv "$talk/next.part" "$talk/next"
   for _ in $(seq 250); do
-    [ -f "$talk/ready" ] && return 0
+    if [ -f "$talk/ready" ]; then
+      echo "${1%%|*}: $(cat "$talk/ready")" >>"$out/tour.txt"
+      return 0
+    fi
     sleep 0.1
   done
   echo "No answer to: $1"

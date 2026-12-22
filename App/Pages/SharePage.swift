@@ -12,8 +12,11 @@ struct SharePage: View {
   @State private var importing = false
   @State private var apk = false
   @State private var downloads = false
-  @State private var opened: CompanionItem?
+  @State private var opened: CarFile?
   @State private var bin = Bin()
+  @State private var trash = CarTrash()
+  @State private var question: Question?
+  @Namespace private var zoom
 
   private var board: CompanionClient { session.companion }
   private var files: Bool { session.can("files") }
@@ -31,11 +34,9 @@ struct SharePage: View {
             importing = true
           }
           .appearStagger(1)
-          CarGallery(opened: $opened).appearStagger(2)
-        } else if session.online {
-          Banner(text: "Files and captures come back with Wi-Fi", symbol: "wifi", tint: .dBlue)
+          CarGallery(opened: $opened, trash: trash, space: zoom, ask: ask).appearStagger(2)
         }
-        LibraryCard(preview: $preview, bin: bin).appearStagger(3)
+        if files || !board.localItems.isEmpty { LibraryCard(preview: $preview, bin: bin).appearStagger(3) }
       }
       .pageColumn(860)
       .animation(.dSmooth, value: files)
@@ -47,16 +48,13 @@ struct SharePage: View {
     .navigationTitle("Share")
     .overlay(alignment: .bottom) { UndoBar(bin: bin) }
     .quickLookPreview($preview, in: board.localItems)
-    .sheet(item: $opened) { item in
-      CarFileSheet(item: item) { file in
-        opened = nil
-        // The sheet has to be gone before the next one can come.
-        Task { @MainActor in
-          try? await Task.sleep(for: .milliseconds(450))
-          preview = file
-        }
-      }
+    .sheet(item: $opened) { file in
+      CarFileSheet(
+        item: file.item, delete: file.capture && trash.can(session) ? { after { ask(file.item) } } : nil
+      ) { local in after { preview = local } }
+      .zoomed(from: file.id, in: zoom)
     }
+    .asks($question)
     .fileImporter(isPresented: $importing, allowedContentTypes: types) { result in
       switch result {
       case .success(let url): board.upload(url, apk: apk, downloads: downloads)
@@ -75,6 +73,21 @@ struct SharePage: View {
       bin.empty(board)
       if files { board.releaseList() }
     }
+  }
+
+  /// The sheet has to be gone before the next thing can come.
+  private func after(_ next: @escaping () -> Void) {
+    opened = nil
+    Task { @MainActor in
+      try? await Task.sleep(for: .milliseconds(450))
+      next()
+    }
+  }
+
+  private func ask(_ item: CompanionItem) {
+    question = Question(
+      title: "Delete this capture?", message: item.name + " is deleted in the car for good.", button: "Delete"
+    ) { Task { await trash.delete(item, session) } }
   }
 
   private var types: [UTType] { apk ? [UTType(filenameExtension: "apk") ?? .item] : [.item] }
@@ -242,7 +255,7 @@ private struct TextCard: View {
         IconBadge(
           symbol: draft.isEmpty ? "square.and.arrow.down.on.square" : kind.symbol,
           tint: draft.isEmpty ? .dAccent : kind.tint)
-        TextField("Write, paste or drop something for the car", text: $draft, axis: .vertical)
+        TextField("Write something for the car", text: $draft, axis: .vertical)
           .lineLimit(1...6).focused($typing).frame(minHeight: 44)
       }
       if case .place = kind { ClipPreview(text: draft).transition(.dArrive) }
@@ -352,11 +365,17 @@ private struct ActionTiles: View {
     VStack(spacing: 12) {
       grid(board, busy: board.progress != nil || preparing)
       if board.customFolder {
-        Picker("Folder in the car", selection: $downloads) {
-          Text("Chosen folder").tag(false)
-          Text("Downloads").tag(true)
+        HStack {
+          CardTitle(title: "Goes to", systemImage: "folder.fill")
+          Spacer()
+          Picker("Folder in the car", selection: $downloads) {
+            Text("Your folder").tag(false)
+            Text("Downloads").tag(true)
+          }
+          .labelsHidden()
         }
-        .pickerStyle(.segmented)
+        .padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 5)
+        .cardSurface()
       }
       if !board.installMessage.isEmpty {
         Banner(text: board.installMessage, symbol: "shippingbox.fill", tint: .dPurple)
@@ -376,7 +395,7 @@ private struct ActionTiles: View {
   }
 
   private func grid(_ board: CompanionClient, busy: Bool) -> some View {
-    LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 10)], spacing: 10) {
+    Tiles(minimum: 100) {
       Group {
         Button { pick(false) } label: { TileLabel("Send file", "doc.fill", .dAccent) }
         PhotosPicker(selection: $media, matching: .any(of: [.images, .videos])) {
@@ -454,12 +473,23 @@ private struct TileLabel: View {
 
 // MARK: - Gallery of the car
 
+private struct CarFile: Identifiable {
+  let item: CompanionItem
+  /// DiaaTool's own, not the dashcam's.
+  let capture: Bool
+  var id: String { item.id }
+}
+
 private struct CarGallery: View {
   @Environment(Session.self) private var session
-  @Binding var opened: CompanionItem?
+  @Binding var opened: CarFile?
+  let trash: CarTrash
+  let space: Namespace.ID
+  let ask: (CompanionItem) -> Void
   @State private var dvr = false
 
   private var board: CompanionClient { session.companion }
+  private var items: [CompanionItem] { board.remoteItems.filter { !trash.gone.contains($0.id) } }
 
   var body: some View {
     Card("On the car", systemImage: "photo.stack.fill") {
@@ -479,17 +509,32 @@ private struct CarGallery: View {
       SkeletonGrid(count: 4, height: 118)
     } else if dvr && !board.dvrConfigured {
       PictureNote(text: "Choose the recording folder in Remote on the car", symbol: "folder.badge.gearshape")
-    } else if board.remoteItems.isEmpty {
+    } else if items.isEmpty {
       PictureNote(
         text: dvr ? "No recordings in this folder" : "Take a screenshot or a photo above",
         symbol: "photo.badge.plus")
     } else {
       LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 10)], spacing: 10) {
-        ForEach(board.remoteItems) { item in
-          Button { opened = item } label: { cell(item) }.buttonStyle(PressableStyle())
+        ForEach(items) { item in
+          Button { opened = CarFile(item: item, capture: !dvr) } label: { cell(item) }
+            .buttonStyle(PressableStyle())
+            .zoomSource(item.id, in: space)
+            .contextMenu { menu(item) }
+            .transition(.dArrive)
         }
       }
       if dvr && (board.currentPage > 0 || board.nextPage > 0) { pager }
+    }
+  }
+
+  @ViewBuilder private func menu(_ item: CompanionItem) -> some View {
+    if board.saved(item) == nil {
+      Button("Bring to this phone", systemImage: "arrow.down.circle") { board.download(item) }
+        .disabled(board.progress != nil || board.capturing)
+    }
+    // Recordings of the dashcam are not DiaaTool's: the car deletes only its own captures.
+    if !dvr && trash.can(session) {
+      Button("Delete in the car", systemImage: "trash", role: .destructive) { ask(item) }
     }
   }
 
@@ -517,7 +562,11 @@ private struct CarGallery: View {
   }
 
   private func when(_ item: CompanionItem) -> String {
-    FileDates.date(of: item)?.formatted(date: .abbreviated, time: .shortened) ?? item.name
+    guard let date = FileDates.date(of: item) else { return item.name }
+    let clock = date.formatted(date: .omitted, time: .shortened)
+    if Calendar.current.isDateInToday(date) { return "Today, " + clock }
+    if Calendar.current.isDateInYesterday(date) { return "Yesterday, " + clock }
+    return date.formatted(.dateTime.day().month(.abbreviated)) + ", " + clock
   }
 
   private var pager: some View {
@@ -536,6 +585,37 @@ private struct CarGallery: View {
       }
     }
     .buttonStyle(PillButtonStyle())
+  }
+}
+
+/// Captures deleted in the car: gone from the list at once, back when the car refuses.
+@MainActor @Observable final class CarTrash {
+  private(set) var gone = Set<String>()
+  /// Cars whose DiaaTool has no such command yet.
+  private static var without = Set<String>()
+  private var asked = 0
+
+  func can(_ session: Session) -> Bool {
+    _ = asked
+    return session.can("files") && !Self.without.contains(session.car?.id ?? "")
+  }
+
+  func delete(_ item: CompanionItem, _ session: Session) async {
+    withAnimation(.dSmooth) { _ = gone.insert(item.id) }
+    do {
+      _ = try await session.request("files.delete", ["item": item.id])
+      Haptic.success()
+    } catch {
+      withAnimation(.dSmooth) { _ = gone.remove(item.id) }
+      Haptic.error()
+      let refusal = error as? RemoteError
+      guard refusal?.code == "unknown_type" || refusal?.message == "Unknown companion request" else {
+        return session.toast(error.localizedDescription, .error)
+      }
+      Self.without.insert(session.car?.id ?? "")
+      asked += 1
+      session.toast("DiaaTool in the car cannot delete captures yet. Update it there.", .warning)
+    }
   }
 }
 
@@ -563,6 +643,8 @@ private extension CompanionClient {
 private struct CarFileSheet: View {
   @Environment(Session.self) private var session
   let item: CompanionItem
+  /// Nil when this file cannot be deleted from here.
+  let delete: (() -> Void)?
   let open: (URL) -> Void
 
   var body: some View {
@@ -591,6 +673,9 @@ private struct CarFileSheet: View {
         Button("Bring to this phone", systemImage: "arrow.down.circle.fill") { board.download(item) }
           .buttonStyle(PillButtonStyle(prominent: true)).disabled(board.capturing)
           .transition(.dMorph)
+      }
+      if let delete, board.progress == nil {
+        Button("Delete in the car", systemImage: "trash", action: delete).buttonStyle(PillButtonStyle(tint: .dDanger))
       }
     }
     .padding(22)

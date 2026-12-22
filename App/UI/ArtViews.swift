@@ -86,9 +86,11 @@ struct RollingText: View {
   var size: CGFloat = 28
   var weight: Font.Weight = .bold
   var color: Color = .dText
+  /// Grows with the text size of the system, as far as the pictures around it have room.
+  @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
   var body: some View {
     Text(text)
-      .font(.system(size: size, weight: weight, design: .rounded))
+      .font(.system(size: size * min(1.3, max(0.9, scale)), weight: weight, design: .rounded))
       .monospacedDigit()
       .foregroundStyle(color)
       .contentTransition(.numericText())

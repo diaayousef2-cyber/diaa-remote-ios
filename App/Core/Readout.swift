@@ -143,12 +143,12 @@ enum Readout {
     case 0: return "Idle"
     case 1...3: return "Electric"
     case 4...6: return "Regenerating"
-    case 7...9: return "Hybrid"
+    case 7...9, 11...13, 19...22, 30...33: return "Hybrid"
     case 10: return "Series hybrid"
     case 17: return "Engine drive"
-    case 18: return "Engine charging"
-    case 23: return "Engine on"
-    default: return "State \(number(state))"
+    case 14...16, 18: return "Engine charging"
+    case 23...29: return "Engine on"
+    default: return none
     }
   }
 

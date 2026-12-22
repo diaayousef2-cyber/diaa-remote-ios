@@ -1,6 +1,6 @@
 home-dark|dark|home||
 controls-dark|dark|controls||
-status-dark|dark|status||
+status-dark|dark|status||drive
 live-dark|dark|live||
 share-dark|dark|share||
 automations-dark|dark|automations||
@@ -34,14 +34,14 @@ share-bottom|dark|share|bottom|
 automations-bottom|light|automations|bottom|
 logs-bottom|dark|logs|bottom|
 settings-bottom|dark|settings|bottom|
-status-driving|dark|status|scroll:Driving|
+status-driving|dark|status|scroll:Driving|drive
 status-doors|dark|status|scroll:Doors & windows|
 status-climate|dark|status|scroll:Climate & air|
 status-trip|light|status|scroll:Battery & trip|
 controls-windows|dark|controls|scroll:Windows & doors|
 controls-search|light|controls|search:temp|
 controls-favorites|dark|controls|favorites|
-detail-speed|dark|status|detail:speed|
+detail-speed|dark|status|detail:speed|drive
 detail-tyres|light|status|detail:tyres|
 connection|light||connection|
 scene-editor|dark|scenes|editor|
@@ -65,11 +65,20 @@ features-dark|dark|features||
 features-light|light|features||
 backup-dark|dark|backup||
 backup-light|light|backup||
-home-middle|light|home|bottom|
+home-middle|light|home|middle|
+home-drive|dark|home||drive
 sounds-bottom|dark|sounds|bottom|
 themes-bottom|dark|themes|bottom|
 weather-bottom|dark|weather|bottom|
 health-bottom|light|health|bottom|
+health-middle|dark|health|middle|
+weather-middle|light|weather|middle|
+features-bottom|dark|features|bottom|
+seats-bottom|light|seats|bottom|
+more-bottom|dark|more|bottom|
+charging-middle|light|charging|middle|
+trips-middle|light|trips|middle|
+trip-bottom|dark|trips|trip:9+bottom|wait4
 # Before anything was ever done with it.
 empty-trips|dark|trips||empty
 empty-automations|light|automations||empty
@@ -93,3 +102,10 @@ controls-edit-1|dark|controls||edit wait3
 controls-edit-2|=|||wait5
 status-edit-1|dark|status||edit wait3
 status-edit-2|=|||wait5
+# The largest usual text.
+big-home|light|home||big
+big-controls|dark|controls||big
+big-status|light|status||big
+big-more|light|more||big
+big-charging|dark|charging||big
+big-trips|light|trips||big

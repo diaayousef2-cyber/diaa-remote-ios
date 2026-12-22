@@ -72,7 +72,7 @@ struct TripDetailPage: View {
 
   private func tiles(_ detail: TripDetail) -> some View {
     let trip = detail.trip
-    return LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 12)], spacing: 12) {
+    return Tiles(minimum: 140, spacing: 12) {
       if !trip.parked {
         MetricTile("Distance", value: Words.number(trip.km), unit: "km", systemImage: "road.lanes")
       }

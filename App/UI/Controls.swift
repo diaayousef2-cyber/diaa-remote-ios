@@ -41,12 +41,12 @@ struct ControlsPage: View {
         LazyVStack(alignment: .leading, spacing: 14) {
           if search.isEmpty { everything } else { results }
         }
-        .padding(Metrics.margin)
+        .padding([.horizontal, .bottom], Metrics.margin)
         // An edit on the car, a pin or a search moves the tiles; it never jumps.
         .animation(.dSmooth, value: sections.map { $0.items.map(\.id) })
       }
       #if DEBUG
-        .task { await Demo.scroll(proxy, panel.sections) }
+        .task { await Demo.scroll(proxy, panel) }
       #endif
       .topBar {
         if search.isEmpty && sections.count > 1 {
@@ -286,7 +286,7 @@ struct FavoritesSheet: View {
       }
       .buttonStyle(.borderless)
       .accessibilityLabel((pinned ? "Remove " : "Add ") + item.name)
-      GlyphView(panel: panel, key: item.icon, tint: .item(item.color), size: 22)
+      GlyphView(panel: panel, key: item.currentState?.icon ?? item.icon, tint: .item(item.color), size: 22)
       Text(item.name).foregroundStyle(Color.dText)
     }
   }

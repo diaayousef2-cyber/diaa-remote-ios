@@ -5,6 +5,7 @@ struct DiaaRemoteApp: App {
   @State private var session: Session
   @State private var router: Router
   @AppStorage(Pref.theme) private var theme = 0
+  @Environment(\.scenePhase) private var phase
   #if DEBUG
     @State private var tour: Tour
   #endif
@@ -33,7 +34,25 @@ struct DiaaRemoteApp: App {
     WindowGroup {
       root
         .tint(Color.dAccent)
-        .preferredColorScheme(theme == 1 ? .light : theme == 2 ? .dark : nil)
+        .onChange(of: theme, initial: true) { was, now in Self.wear(now, smoothly: was != now) }
+        .onChange(of: phase) { _, _ in Self.wear(theme, smoothly: false) }
+    }
+  }
+
+  /// The look goes on the windows: sheets, alerts and menus then follow it too, which they do not reliably
+  /// do with `preferredColorScheme`, and a change can fade over.
+  @MainActor private static func wear(_ theme: Int, smoothly: Bool) {
+    let style: UIUserInterfaceStyle = theme == 1 ? .light : theme == 2 ? .dark : .unspecified
+    for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+      for window in scene.windows where window.overrideUserInterfaceStyle != style {
+        guard smoothly else {
+          window.overrideUserInterfaceStyle = style
+          continue
+        }
+        UIView.transition(with: window, duration: 0.3, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+          window.overrideUserInterfaceStyle = style
+        }
+      }
     }
   }
 
@@ -42,6 +61,7 @@ struct DiaaRemoteApp: App {
       RootView().id(tour.step)
         .environment(tour.session)
         .environment(tour.router)
+        .environment(\.dynamicTypeSize, DemoCar.arguments.contains("-big") ? .accessibility1 : .large)
         .task { await tour.run() }
     #else
       RootView()

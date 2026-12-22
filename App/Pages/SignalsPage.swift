@@ -25,7 +25,7 @@ struct SignalsPage: View {
         if let group { chosen(group).transition(.dArrive) }
         if !searching {
           if model.followed.isEmpty {
-            PictureNote(text: "Tap a star to follow a signal live", symbol: "star.fill")
+            PictureNote(text: "Open a group and star a signal to follow it live", symbol: "star.fill")
           } else {
             CardTitle(title: "Followed", systemImage: "star.fill")
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 158), spacing: 12)], spacing: 12) {
@@ -75,7 +75,7 @@ struct SignalsPage: View {
   private var groupTiles: some View {
     VStack(alignment: .leading, spacing: 10) {
       CardTitle(title: "Groups", systemImage: "square.grid.2x2.fill")
-      LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
+      Tiles(minimum: 150) {
         ForEach(groups) { item in
           Button {
             Haptic.select()

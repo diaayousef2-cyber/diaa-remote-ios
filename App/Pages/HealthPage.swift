@@ -260,7 +260,7 @@ private struct ScanTiles: View {
 
   var body: some View {
     let busy = session.health.progress != nil
-    LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 10)], spacing: 10) {
+    Tiles(minimum: 104) {
       ForEach(kinds, id: \.id) { kind in
         let off = busy || !session.online || (report.flag("asleep") && kind.id != "headUnit")
         Button {

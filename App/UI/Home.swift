@@ -50,8 +50,15 @@ struct HomePage: View {
 }
 
 /// A card with nothing to say: it takes no room, but stays on screen so that it can appear.
-private struct Nothing: View {
+struct Nothing: View {
   var body: some View { Color.clear.frame(height: 1).padding(.bottom, -15).accessibilityHidden(true) }
+}
+
+extension View {
+  /// The whole card is a button to that page.
+  fileprivate func opens(_ page: Page, _ router: Router) -> some View {
+    Button { router.open(page) } label: { self }.buttonStyle(PressableStyle(scale: 0.98))
+  }
 }
 
 // MARK: - The car
@@ -237,7 +244,7 @@ private struct IssuesCard: View {
             .transition(.dArrive)
           }
         }
-        .onTapGesture { router.open(.status) }
+        .opens(.status, router)
         .transition(.dArrive)
       }
     }
@@ -330,7 +337,7 @@ private struct QuickActions: View {
           }
         }
         if !others.isEmpty {
-          LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 10)], spacing: 10) {
+          Tiles(minimum: 140) {
             ForEach(others) { item in ControlTile(item: item, panel: panel, owner: "home.quick") }
           }
         }
@@ -429,13 +436,13 @@ private struct GlanceGrid: View {
       if let range {
         Card("Range", systemImage: "road.lanes") { RangeArt(item: range).frame(height: 96) }
           .opacity(range.current ? 1 : 0.7)
-          .onTapGesture { router.open(.status) }
+          .opens(.status, router)
           .watches(panel, [range.id], for: "home.range")
       }
       if let tyres {
         Card("Tyres", systemImage: "tirepressure") { TyreRow(live: tyres.live) }
           .opacity(tyres.current ? 1 : 0.7)
-          .onTapGesture { router.open(.status) }
+          .opens(.status, router)
           .watches(panel, [tyres.id], for: "home.tyres")
       }
     }

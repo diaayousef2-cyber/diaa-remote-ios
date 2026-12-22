@@ -25,11 +25,11 @@ struct StatusPage: View {
           }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .padding(Metrics.margin)
+        .padding([.horizontal, .bottom], Metrics.margin)
         .animation(.dSmooth, value: panel.sections.map { $0.items.map(\.id) })
       }
       #if DEBUG
-        .task { await Demo.scroll(proxy, panel.sections) }
+        .task { await Demo.scroll(proxy, panel) }
       #endif
       .topBar {
         if panel.sections.count > 1 {
@@ -81,14 +81,14 @@ struct StatusPage: View {
 
 extension View {
   /// Grows out of its tile on iOS 18 and later.
-  @ViewBuilder func zoomed(from id: Int, in space: Namespace.ID) -> some View {
+  @ViewBuilder func zoomed(from id: some Hashable, in space: Namespace.ID) -> some View {
     if #available(iOS 18.0, *) {
       navigationTransition(.zoom(sourceID: id, in: space))
     } else {
       self
     }
   }
-  @ViewBuilder func zoomSource(_ id: Int, in space: Namespace.ID) -> some View {
+  @ViewBuilder func zoomSource(_ id: some Hashable, in space: Namespace.ID) -> some View {
     if #available(iOS 18.0, *) {
       matchedTransitionSource(id: id, in: space)
     } else {
@@ -153,6 +153,8 @@ private struct StatusRowView: View {
       }
       Spacer(minLength: 0)
     }
+    // The pictures have one size: beyond this their words would not fit. The sheet of an item goes further.
+    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
   }
 }
 
@@ -288,6 +290,8 @@ private struct DetailSheet: View {
   @State private var chosen: String?
 
   private static let own = "value"
+  /// Pictures with the number itself in them.
+  private static let selfSaid: Set<String> = ["speed", "battery", "fuel", "power", "gear", "range"]
 
   private var values: [String: Double] {
     guard item.live.isEmpty else { return item.live }
@@ -322,8 +326,10 @@ private struct DetailSheet: View {
               .padding(18).cardSurface()
           }
           VStack(spacing: 4) {
-            Text(words.headline).font(.title2.weight(.bold)).foregroundStyle(words.tone.color)
-              .contentTransition(.numericText()).multilineTextAlignment(.center)
+            if !Self.selfSaid.contains(item.art) {
+              Text(words.headline).font(.title2.weight(.bold)).foregroundStyle(words.tone.color)
+                .contentTransition(.numericText()).multilineTextAlignment(.center)
+            }
             if !item.current { Text("Last known").font(.footnote).foregroundStyle(Color.dMuted) }
           }
           .animation(.dSmooth, value: words.headline)

@@ -41,7 +41,7 @@ struct BackupPage: View {
     ScrollView {
       VStack(spacing: 14) {
         journey
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 12)], spacing: 12) {
+        Tiles(minimum: 140, spacing: 12) {
           ForEach(parts) { item in tile(item) }
         }
         .disabled(busy)

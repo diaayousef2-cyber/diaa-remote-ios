@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// How the link, the app in the car and the caches are, and the restarts.
+/// How the link and the app in the car are, and the restarts.
 struct MaintenancePage: View {
   @Environment(Session.self) private var session
   @State private var asking = false
@@ -20,7 +20,6 @@ struct MaintenancePage: View {
         LinkCard()
         HealthTiles()
         restarts
-        StorageCard()
       }
       .pageColumn(760)
       .animation(.dSmooth, value: busy)
@@ -187,7 +186,7 @@ private struct HealthTiles: View {
 
   var body: some View {
     let asleep = session.charge.asleep
-    LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 12)], spacing: 12) {
+    Tiles(minimum: 140, spacing: 12) {
       if session.online && session.charge.known {
         tile("Car", asleep ? "Asleep" : "Awake", asleep ? "moon.zzz.fill" : "sun.max.fill", asleep ? .dPurple : .dAmber)
       }
@@ -206,7 +205,7 @@ private struct HealthTiles: View {
     HStack(spacing: 12) {
       IconBadge(symbol: symbol, tint: tint)
       VStack(alignment: .leading, spacing: 2) {
-        Text(title).font(.caption).foregroundStyle(Color.dMuted)
+        Text(title).font(.caption).foregroundStyle(Color.dMuted).lineLimit(1).minimumScaleFactor(0.8)
         Text(value).font(.headline).foregroundStyle(Color.dText).lineLimit(1).minimumScaleFactor(0.7)
           .contentTransition(.opacity)
       }
@@ -215,41 +214,5 @@ private struct HealthTiles: View {
     .padding(14)
     .cardSurface(tint: tint)
     .accessibilityElement(children: .combine)
-  }
-}
-
-private struct StorageCard: View {
-  @Environment(Session.self) private var session
-  @State private var used: Int?
-  private let most = 40 * 1024 * 1024  // the ring is full here; just a scale
-
-  var body: some View {
-    HStack(spacing: 16) {
-      RingGauge(value: Double(used ?? 0) / Double(most), tint: .dBlue, lineWidth: 7) {
-        Image(systemName: "photo.stack.fill").font(.subheadline).foregroundStyle(Color.dBlue)
-      }
-      .frame(width: 58, height: 58)
-      .accessibilityHidden(true)
-      VStack(alignment: .leading, spacing: 2) {
-        Text("Previews on this phone").font(.caption).foregroundStyle(Color.dMuted)
-        Text(used.map(Words.bytes) ?? "–").font(.headline).monospacedDigit().foregroundStyle(Color.dText)
-          .contentTransition(.numericText())
-      }
-      Spacer(minLength: 0)
-      Button("Clear", systemImage: "trash") {
-        Thumbnails.clear()
-        Task { await count() }
-        Haptic.success()
-      }
-      .buttonStyle(PillButtonStyle()).disabled((used ?? 0) == 0)
-    }
-    .padding(16)
-    .cardSurface()
-    .task { await count() }
-  }
-
-  private func count() async {
-    let size = await Thumbnails.size()
-    withAnimation(.dSmooth) { used = size }
   }
 }

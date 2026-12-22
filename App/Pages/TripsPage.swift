@@ -135,6 +135,7 @@ private struct DrivesView: View {
 
 private struct PeriodBar: View {
   @Bindable var model: TripsModel
+  @State private var picking = false
 
   var body: some View {
     VStack(spacing: 10) {
@@ -142,12 +143,21 @@ private struct PeriodBar: View {
       if model.period != .all {
         HStack {
           Button("Earlier", systemImage: "chevron.left") { move(-1) }
-          Spacer()
-          DatePicker("Date", selection: $model.anchor, in: ...Date(), displayedComponents: .date)
-            .labelsHidden()
-          Text(caption).font(.subheadline.weight(.medium)).foregroundStyle(Color.dMuted)
-            .contentTransition(.numericText())
-          Spacer()
+          Button { picking = true } label: {
+            HStack(spacing: 8) {
+              Text(caption).font(.headline).foregroundStyle(Color.dText).contentTransition(.numericText())
+              Image(systemName: "calendar").font(.subheadline.weight(.semibold)).foregroundStyle(Color.dAccent)
+            }
+            .frame(maxWidth: .infinity, minHeight: 40).contentShape(Rectangle())
+          }
+          .buttonStyle(PressableStyle())
+          .accessibilityHint("Chooses another date")
+          .popover(isPresented: $picking) {
+            DatePicker("Date", selection: $model.anchor, in: ...Date(), displayedComponents: .date)
+              .datePickerStyle(.graphical).labelsHidden()
+              .frame(width: 320).padding(12)
+              .presentationCompactAdaptation(.popover)
+          }
           Button("Later", systemImage: "chevron.right") { move(1) }.disabled(isNow)
         }
         .labelStyle(.iconOnly).buttonStyle(PillButtonStyle())
@@ -155,6 +165,7 @@ private struct PeriodBar: View {
       }
     }
     .animation(.dSmooth, value: model.period)
+    .onChange(of: model.anchor) { _, _ in picking = false }
   }
 
   private var isNow: Bool {
@@ -164,7 +175,9 @@ private struct PeriodBar: View {
 
   private var caption: String {
     switch model.period {
-    case .week: return "Week " + model.anchor.formatted(.dateTime.week())
+    case .week:
+      guard let week = Calendar.current.dateInterval(of: .weekOfYear, for: model.anchor) else { return "" }
+      return (week.start..<week.end.addingTimeInterval(-60)).formatted(.interval.day().month(.abbreviated))
     case .month: return model.anchor.formatted(.dateTime.month(.wide).year())
     case .year: return model.anchor.formatted(.dateTime.year())
     case .all: return ""

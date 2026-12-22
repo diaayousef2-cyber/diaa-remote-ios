@@ -13,7 +13,7 @@ struct FeaturesPage: View {
         if sections.isEmpty {
           if state != .ready { SkeletonGrid(count: 8, height: 118) }
         } else {
-          LazyVGrid(columns: [GridItem(.adaptive(minimum: 156), spacing: 10)], spacing: 10) {
+          Tiles {
             ForEach(Array(sections.enumerated()), id: \.element.id) { i, section in
               NavigationLink {
                 FeatureSectionPage(section: section.id, title: section.title)
@@ -60,13 +60,11 @@ struct FeatureSection: Identifiable, Equatable {
   let id: String
   let title: String
   let on: Bool?
-  let count: Int
 
   init(_ row: Row) {
     id = row.str("section")
     title = row.str("title")
     on = row.has("on") ? row.flag("on") : nil
-    count = row.int("count")
   }
 
   static func symbol(_ id: String) -> String {
@@ -107,14 +105,10 @@ private struct FeatureTile: View {
         Spacer(minLength: 0)
         if let on = section.on { ArtTag(text: on ? "On" : "Off", tint: on ? .dSuccess : .dMuted) }
       }
-      VStack(alignment: .leading, spacing: 2) {
-        Text(section.title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.dText)
-          .lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
-        Text(section.count == 1 ? "1 setting" : "\(section.count) settings").font(.caption)
-          .foregroundStyle(Color.dMuted)
-      }
+      Text(section.title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.dText)
+        .multilineTextAlignment(.leading)
     }
-    .frame(maxWidth: .infinity, alignment: .leading)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .padding(14)
     .cardSurface(tint: section.on == false ? nil : tint)
     .accessibilityElement(children: .combine)

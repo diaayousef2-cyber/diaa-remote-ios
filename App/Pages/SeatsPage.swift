@@ -65,7 +65,7 @@ struct SeatsPage: View {
   }
 
   private var list: some View {
-    LazyVGrid(columns: [GridItem(.adaptive(minimum: 156), spacing: 10)], spacing: 10) {
+    Tiles {
       ForEach(seats) { seat in
         let on: Bool = shown?.id == seat.id
         Button {
@@ -207,7 +207,7 @@ private struct AxisBar: View {
         let width: CGFloat = proxy.size.width - 12
         ZStack(alignment: .leading) {
           Capsule().fill(Color.dSurfaceAlt).frame(height: 6)
-          if let now {
+          if let now, abs(axis.part(now) - axis.part(saved)) > 0.02 {
             Circle().strokeBorder(Color.dMuted, style: StrokeStyle(lineWidth: 2, dash: [3, 2])).frame(width: 14, height: 14)
               .offset(x: width * axis.part(now) - 1)
           }
@@ -254,18 +254,39 @@ private struct SeatDrawing: View {
   }
 }
 
-/// Floor, rail, pedals and wheel, so that near and far mean something.
+/// The space both drawings share: room for a seat all the way back and lying down.
+private func seatSpace(_ context: GraphicsContext, _ size: CGSize) -> GraphicsContext {
+  let k: CGFloat = min(size.width / 240, size.height / 146)
+  var c = context
+  c.translateBy(x: size.width / 2 - 120 * k, y: size.height / 2 - 65 * k)
+  c.scaleBy(x: k, y: k)
+  return c
+}
+
+/// Floor, rail, pedals, wheel and the car around them, so that near and far mean something.
 private struct SeatFloor: View {
   var body: some View {
     Canvas { context, size in
-      let k: CGFloat = min(size.width / 200, size.height / 140)
-      var c = context
-      c.translateBy(x: size.width / 2 - 100 * k, y: size.height / 2 - 70 * k)
-      c.scaleBy(x: k, y: k)
+      let c = seatSpace(context, size)
+      var shell = Path()
+      shell.move(to: CGPoint(x: 8, y: 76))
+      shell.addQuadCurve(to: CGPoint(x: 104, y: -2), control: CGPoint(x: 52, y: 6))
+      shell.addQuadCurve(to: CGPoint(x: 234, y: 22), control: CGPoint(x: 186, y: -6))
+      c.stroke(shell, with: .color(Color.dMuted.opacity(0.28)), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+      var cabin = shell
+      cabin.addLine(to: CGPoint(x: 234, y: 132))
+      cabin.addLine(to: CGPoint(x: 26, y: 132))
+      cabin.addLine(to: CGPoint(x: 6, y: 104))
+      cabin.closeSubpath()
+      c.fill(
+        cabin,
+        with: .linearGradient(
+          Gradient(colors: [Color.dBlue.opacity(0.14), Color.dBlue.opacity(0.02)]), startPoint: .zero,
+          endPoint: CGPoint(x: 0, y: 132)))
       var floor = Path()
       floor.move(to: CGPoint(x: 6, y: 104))
       floor.addLine(to: CGPoint(x: 26, y: 132))
-      floor.addLine(to: CGPoint(x: 196, y: 132))
+      floor.addLine(to: CGPoint(x: 234, y: 132))
       c.stroke(floor, with: .color(Color.dMuted.opacity(0.4)), style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
       var column = Path()
       column.move(to: CGPoint(x: 14, y: 84))
@@ -292,16 +313,10 @@ private struct SeatFigure: View, Animatable {
   }
 
   var body: some View {
-    Canvas { context, size in
-      let k: CGFloat = min(size.width / 200, size.height / 140)
-      var c = context
-      c.translateBy(x: size.width / 2 - 100 * k, y: size.height / 2 - 70 * k)
-      c.scaleBy(x: k, y: k)
-      draw(&c)
-    }
+    Canvas { context, size in draw(seatSpace(context, size)) }
   }
 
-  private func draw(_ c: inout GraphicsContext) {
+  private func draw(_ c: GraphicsContext) {
     // The hip: where cushion and backrest meet.
     let hip = CGPoint(x: 118 + 26 * vec[0], y: 112 - 12 * vec[2])
     let cushion = CushionShape.path(hip: hip, tilt: 4 + 10 * vec[3])

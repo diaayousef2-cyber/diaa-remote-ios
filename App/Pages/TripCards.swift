@@ -88,7 +88,7 @@ struct PeriodHero: View {
       }
       .padding(18)
       .cardSurface(tint: .dAccent)
-      LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 12)], spacing: 12) {
+      Tiles(minimum: 140, spacing: 12) {
         TrendTile(
           title: "Energy", value: Words.number(totals.num("kwh")), unit: "kWh", symbol: "bolt.fill",
           tint: .dElectric, trend: facts.trend(\.kwh), note: bars)
@@ -127,7 +127,7 @@ struct PeriodHero: View {
         }
       }
       .frame(width: 78, height: 78).padding(6)
-      Text("no fuel used").font(.caption2).foregroundStyle(Color.dMuted)
+      Text("without fuel").font(.caption2).foregroundStyle(Color.dMuted)
       if partial { Text(facts.covers).font(.caption2).foregroundStyle(Color.dMuted) }
     }
     .animation(.dGentle, value: share)
@@ -278,7 +278,8 @@ struct TripCard: View {
       picture(tint).frame(width: 104)
       VStack(alignment: .leading, spacing: 9) {
         HStack {
-          Text(trip.start.formatted(date: .omitted, time: .shortened)).monospacedDigit()
+          Text(trip.start.formatted(date: .omitted, time: .shortened) + "  ·  " + Words.duration(trip.duration))
+            .monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
           Spacer(minLength: 4)
           if let against, abs(against.part) >= 0.05 { difference(against.part, against.tint) }
         }
@@ -286,7 +287,6 @@ struct TripCard: View {
         ends
         FlowLayout(spacing: 5) {
           FactChip(text: Words.number(trip.km) + " km", symbol: "road.lanes", tint: .dAccent)
-          FactChip(text: Words.duration(trip.duration), symbol: "clock.fill", tint: .dPurple)
           if let fuel = trip.fuel, fuel > 0 {
             FactChip(text: Words.number(fuel) + " L", symbol: "fuelpump.fill", tint: .dEngine)
           }

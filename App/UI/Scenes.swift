@@ -3,7 +3,6 @@ import SwiftUI
 struct ScenesPage: View {
   @Environment(Session.self) private var session
   @State private var editing: Scene?
-  @State private var ordering: EditMode = .inactive
   @State private var question: Question?
 
   var body: some View {
@@ -26,26 +25,28 @@ struct ScenesPage: View {
           }
       }
       .onMove { from, to in store.move(from: from, to: to) }
+      if store.scenes.count > 1 {
+        InfoNote(text: "Hold a scene and drag it to change the order.", symbol: "arrow.up.arrow.down")
+          .listRowBackground(Color.clear).listRowSeparator(.hidden)
+      }
     }
     .listStyle(.plain)
     .listSurface()
-    .environment(\.editMode, $ordering)
     .asks($question)
     .navigationTitle("Scenes")
     .navigationBarTitleDisplayMode(.inline)
     .toolbar {
-      ToolbarItemGroup(placement: .topBarTrailing) {
-        if store.scenes.count > 1 {
-          Button(ordering == .active ? "Done" : "Reorder", systemImage: ordering == .active ? "checkmark" : "arrow.up.arrow.down") {
-            withAnimation(.dSmooth) { ordering = ordering == .active ? .inactive : .active }
-          }
-        }
+      ToolbarItem(placement: .topBarTrailing) {
         Button("New scene", systemImage: "plus") { editing = Scene.blank }
       }
     }
     .sheet(item: $editing) { scene in SceneEditor(scene: scene) }
     #if DEBUG
-      .onAppear { if Demo.show == "editor" { editing = store.scenes.dropFirst().first } }
+      .task {
+        guard Demo.show == "editor" else { return }
+        try? await Task.sleep(for: .seconds(1))
+        editing = store.scenes.dropFirst().first
+      }
     #endif
   }
 }
@@ -130,7 +131,7 @@ private struct SceneRow: View {
           VStack(alignment: .leading, spacing: 3) {
             Text(scene.name).font(.headline).foregroundStyle(Color.dText)
             Text(running ? progress(store.progress) : summary)
-              .font(.footnote).foregroundStyle(Color.dMuted).lineLimit(2)
+              .font(.footnote).foregroundStyle(Color.dMuted).lineLimit(1)
               .contentTransition(.opacity)
           }
           Spacer(minLength: 0)

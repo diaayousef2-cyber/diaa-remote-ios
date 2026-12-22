@@ -17,6 +17,9 @@
       self.router = router
     }
 
+    /// Pictures are taken: what moves without end moves slowly, or the simulator's screen lags behind the app.
+    private(set) static var still = false
+
     static let folder = ProcessInfo.processInfo.environment["DIAA_SHOTS"].map { URL(fileURLWithPath: $0) }
 
     func run() async {
@@ -27,15 +30,35 @@
           try? FileManager.default.removeItem(at: next)
           let seconds: Double = show(line.trimmingCharacters(in: .whitespacesAndNewlines))
           try? await Task.sleep(for: .seconds(seconds))
-          try? Data().write(to: ready)
+          if Demo.show.hasSuffix("bottom") || Demo.show == "middle" {
+            Self.scroll(Demo.show == "middle" ? 0.5 : 1)
+            try? await Task.sleep(for: .seconds(1.2))
+          }
+          // What the app holds at that moment, next to what the picture shows.
+          let power = session.status.item(art: "power")?.live["amp"] ?? 0
+          let facts = "\(session.connection.words) found \(session.found.count) pairing \(session.pairing != nil) amp \(power) items \(session.status.items.count)"
+          try? Data(facts.utf8).write(to: ready)
         }
         try? await Task.sleep(for: .milliseconds(100))
       }
     }
 
+    /// Moves the page to its end, or part of the way, once everything on it has arrived.
+    private static func scroll(_ part: CGFloat) {
+      func pages(_ view: UIView) -> [UIScrollView] {
+        (view as? UIScrollView).map { [$0] } ?? view.subviews.flatMap(pages)
+      }
+      let windows = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }
+      let found = windows.flatMap(pages).filter { $0.window != nil && $0.bounds.width > 300 && !$0.isHidden }
+      guard let page = found.max(by: { $0.contentSize.height < $1.contentSize.height }) else { return }
+      let last = page.contentSize.height + page.adjustedContentInset.bottom - page.bounds.height
+      page.setContentOffset(CGPoint(x: 0, y: max(-page.adjustedContentInset.top, last * part)), animated: false)
+    }
+
     private func show(_ line: String) -> Double {
       let parts = line.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
       guard parts.count == 5 else { return 0 }
+      Self.still = parts[0] != "clip"
       let flags = parts[4].split(separator: " ").map(String.init)
       let wait: Double? = flags.first { $0.hasPrefix("wait") }.flatMap { Double($0.dropFirst(4)) }
       if parts[1] == "=" {
@@ -48,6 +71,8 @@
       if !parts[3].isEmpty { arguments += ["-show", parts[3]] }
       session.foreground(false)
       DemoCar.arguments = arguments
+      // Another car each time: nothing the pages kept of the last one is shown.
+      DemoCar.serial += 1
       (session, router) = DiaaRemoteApp.make()
       step += 1
       return wait ?? 2.5

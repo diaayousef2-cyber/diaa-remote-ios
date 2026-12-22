@@ -98,10 +98,11 @@ struct ControlTile: View {
   let panel: Panel
   let owner: String
   @State private var shakes = 0
+  @ScaledMetric(relativeTo: .subheadline) private var height: CGFloat = 78
 
   var body: some View {
     face
-      .frame(height: 78)
+      .frame(height: min(132, max(78, height)))
       .frame(maxWidth: .infinity)
       .shimmer(item.busy)
       .shake(shakes)
@@ -168,7 +169,8 @@ private struct TileTitle: View {
     VStack(alignment: .leading, spacing: 2) {
       if !item.hideName {
         Text(item.name).font(.subheadline.weight(.semibold)).foregroundStyle(Color.dText)
-          .lineLimit(2).minimumScaleFactor(0.8)
+          // One word stays on one line, or it would be cut with a hyphen.
+          .lineLimit(item.name.contains(" ") ? 2 : 1).minimumScaleFactor(0.7)
           .contentTransition(.opacity).animation(.dSmooth, value: item.name)
       }
       if !detail.isEmpty {
