@@ -14,6 +14,8 @@ struct LivePage: View {
   @State private var full = false
   @State private var camera: CameraInfo?
   @State private var shown = false
+  /// Of this page alone: another car's page comes before the last one goes.
+  @State private var name = UUID().uuidString
   private let live = LiveModel.shared
 
   /// What the owner shares; both while there is no link.
@@ -86,9 +88,9 @@ struct LivePage: View {
   private func follow() {
     live.use(session)
     if shown && scene != .background && now == .screen {
-      live.show("preview", .screen, size: 960)
+      live.show(name, .screen, size: 960)
     } else {
-      live.hide("preview")
+      live.hide(name)
     }
   }
 }

@@ -327,8 +327,8 @@ private struct StepRow: View {
   @ViewBuilder private func target(_ item: PanelItem) -> some View {
     if item.kind == .button {
       Picker("Target", selection: Binding(get: { step.state ?? 0 }, set: { step.state = $0 })) {
-        ForEach(item.states.indices, id: \.self) { i in
-          Text(item.states[i].name.isEmpty ? "Press" : item.states[i].name).tag(i)
+        ForEach(Array(item.states.enumerated()), id: \.offset) { i, state in
+          Text(state.name.isEmpty ? "Press" : state.name).tag(i)
         }
       }
       .labelsHidden().pickerStyle(.menu)

@@ -219,8 +219,8 @@ struct AutomationEditor: View {
       if kind == "TIMED" { SpanPicker(title: "Every", ms: whole("timer")) }
       if kind == "GESTURE" {
         Picker("Gesture", selection: whole("trigger")) {
-          ForEach(model.gestures.indices, id: \.self) { i in
-            Text(model.gestures[i].str("name")).tag(model.gestures[i].int("code"))
+          ForEach(Array(model.gestures.enumerated()), id: \.offset) { _, gesture in
+            Text(gesture.str("name")).tag(gesture.int("code"))
           }
         }
         Toggle("Keep the touch from the app below", isOn: flag("blockTouch")).tint(Color.dAccent)

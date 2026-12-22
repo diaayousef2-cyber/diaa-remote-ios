@@ -3,6 +3,7 @@ import SwiftUI
 /// Speaking through the car's speakers and hearing its cabin. Both end when the page is left.
 struct TalkPage: View {
   @Environment(Session.self) private var session
+  @State private var name = UUID().uuidString
 
   var body: some View {
     @Bindable var voice = session.voice
@@ -27,13 +28,17 @@ struct TalkPage: View {
     .needsWiFi(session)
     .pageBackground()
     .navigationTitle("Talk")
+    .onAppear { voice.page = name }
     .onDisappear {
+      // Another car's page comes before the last one goes, and what was begun there goes on.
+      guard voice.page == name else { return }
       voice.stop()
       voice.forgive()
     }
     #if DEBUG
       .task {
         guard let show = Demo.after("talk") else { return }
+        for _ in 0..<50 where !session.can("talk") { try? await Task.sleep(for: .milliseconds(100)) }
         try? await Task.sleep(for: .seconds(1))
         voice.press(handsFree: true)
         if show == "live" { voice.listen(true) }
@@ -51,10 +56,14 @@ private struct TalkDesk: View {
   var body: some View {
     let idle = voice.talk == .idle
     VStack(spacing: 18) {
-      LiveSign(voice: voice)
       TalkButton(voice: voice)
-      Text(hint).font(.subheadline).foregroundStyle(Color.dMuted).multilineTextAlignment(.center)
-        .contentTransition(.opacity).frame(minHeight: 20)
+      // As high in every state: nothing moves under the finger.
+      VStack(spacing: 8) {
+        if voice.talk.isLive { LiveSign(voice: voice).transition(.dArrive) }
+        Text(hint).font(.subheadline).foregroundStyle(Color.dMuted).multilineTextAlignment(.center)
+          .contentTransition(.opacity)
+      }
+      .frame(minHeight: 64)
       Picker("Where", selection: $voice.target) {
         Label("Outside", systemImage: "megaphone.fill").tag(VoiceModel.Target.outside)
         Label("Inside", systemImage: "carseat.left.fill").tag(VoiceModel.Target.inside)
@@ -63,7 +72,7 @@ private struct TalkDesk: View {
       .disabled(!idle)
       VolumeRow(
         name: "Volume in the car", value: Binding(get: { Double(voice.volume) }, set: { voice.volume = Int($0) }), range: 0...100,
-        tint: .dWarning)
+        tint: .dAccent)
       if !voice.talkProblem.isEmpty {
         ProblemNote(text: voice.talkProblem) { voice.forgive() }.transition(.dArrive)
       }
@@ -99,14 +108,13 @@ private struct LiveSign: View {
         StatusDot(color: .white, pulsing: true, size: 8)
         Text(voice.target == .outside ? "LIVE OUTSIDE" : "LIVE INSIDE")
         Text(since, style: .timer).monospacedDigit().fixedSize()
-      case .opening: Text("Opening the speaker")
-      case .idle: Label("Nothing is sent", systemImage: "mic.slash").foregroundStyle(Color.dMuted)
+      case .opening, .idle: EmptyView()
       }
     }
     .font(.footnote.weight(.bold))
-    .foregroundStyle(voice.talk.isLive ? Color.white : .dText)
+    .foregroundStyle(.white)
     .padding(.horizontal, 14).frame(minHeight: 32)
-    .background(Capsule().fill(voice.talk.isLive ? Color(rgb: 0xC9302C) : .dSurfaceAlt))
+    .background(Capsule().fill(Color(rgb: 0xC9302C)))
     .accessibilityElement(children: .combine)
   }
 }

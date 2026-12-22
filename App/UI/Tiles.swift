@@ -36,7 +36,22 @@ private struct WatchItems: ViewModifier {
   }
 }
 
+/// Each view under a name of its own, for the same reason.
+private struct WatchCharge: ViewModifier {
+  let charge: ChargeModel
+  @State private var name = UUID().uuidString
+
+  func body(content: Content) -> some View {
+    content
+      .onAppear { charge.watch(true, for: name) }
+      .onDisappear { charge.watch(false, for: name) }
+  }
+}
+
 extension View {
+  /// The car tells about charging only while such a view is on screen.
+  func watches(_ charge: ChargeModel) -> some View { modifier(WatchCharge(charge: charge)) }
+
   /// The car reads these items only while this view is on screen.
   func watches(_ panel: Panel, _ ids: [Int], for owner: String) -> some View {
     modifier(WatchItems(panel: panel, ids: ids, owner: owner))
@@ -133,14 +148,14 @@ struct ControlMenu: View {
   var body: some View {
     if item.kind == .button && item.states.count > 1 {
       Section(item.name) {
-        ForEach(item.states.indices, id: \.self) { i in
+        ForEach(Array(item.states.enumerated()), id: \.offset) { i, state in
           Button {
             session.select(item, state: i)
           } label: {
             if i == item.state {
-              Label(item.states[i].name, systemImage: "checkmark")
+              Label(state.name, systemImage: "checkmark")
             } else {
-              Text(item.states[i].name)
+              Text(state.name)
             }
           }
         }

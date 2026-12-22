@@ -276,8 +276,7 @@ private struct ChargeCard: View {
       }
     }
     .animation(.dSmooth, value: model.plugged)
-    .onAppear { model.watch(true, for: "home") }
-    .onDisappear { model.watch(false, for: "home") }
+    .watches(model)
   }
 
   private var card: some View {

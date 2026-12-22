@@ -46,6 +46,8 @@ protocol VoiceAudio: AnyObject {
     didSet { audio?.volume = listenVolume }
   }
 
+  /// The page in front; only it ends what goes on when it goes.
+  @ObservationIgnored var page = ""
   @ObservationIgnored let ear = VoiceEar()
   @ObservationIgnored private weak var session: Session?
   @ObservationIgnored private var audio: VoiceAudio?

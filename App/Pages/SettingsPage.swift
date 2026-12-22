@@ -173,8 +173,9 @@ private struct ConnectionLogPage: View {
         if session.log.isEmpty {
           EmptyNote("Nothing yet", systemImage: "list.bullet.rectangle", message: "Connections are written down here while the app runs.")
         }
-        ForEach(session.log.indices.reversed(), id: \.self) { i in
-          Text(session.log[i]).font(.caption.monospaced()).foregroundStyle(Color.dText)
+        let lines = session.log
+        ForEach(lines.indices.reversed(), id: \.self) { i in
+          Text(lines[i]).font(.caption.monospaced()).foregroundStyle(Color.dText)
             .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
         }
       }

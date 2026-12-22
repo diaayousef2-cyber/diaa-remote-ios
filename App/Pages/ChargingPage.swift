@@ -25,8 +25,7 @@ struct ChargingPage: View {
     }
     .pageBackground()
     .navigationTitle("Charging")
-    .onAppear { session.charge.watch(true, for: "charging") }
-    .onDisappear { session.charge.watch(false, for: "charging") }
+    .watches(session.charge)
   }
 }
 
@@ -393,7 +392,8 @@ private struct ChargeEvents: View {
         InfoNote(text: "Nothing since DiaaTool started.", symbol: "tray")
       } else {
         VStack(alignment: .leading, spacing: 0) {
-          ForEach(rows.indices, id: \.self) { i in event(rows[i], last: i == rows.count - 1) }
+          let all = rows
+          ForEach(all.indices, id: \.self) { i in event(all[i], last: i == all.count - 1) }
         }
       }
     }
