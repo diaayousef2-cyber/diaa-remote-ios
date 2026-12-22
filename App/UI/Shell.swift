@@ -535,8 +535,7 @@ struct ConnectionSheet: View {
         }
     }
     .toastHost()
-    .presentationDetents([.medium, .large])
-    .presentationDragIndicator(.visible)
+    .sheetSizes()
   }
 }
 

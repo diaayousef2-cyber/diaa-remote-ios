@@ -407,8 +407,7 @@ private struct SignalSheet: View {
       .padding(18)
     }
     .background(Color.dBackground.ignoresSafeArea())
-    .presentationDetents([.medium, .large])
-    .presentationDragIndicator(.visible)
+    .sheetSizes()
     .task { await load() }
   }
 

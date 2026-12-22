@@ -128,7 +128,7 @@ private struct TileGrid: View {
   @Environment(\.dynamicTypeSize) private var type
 
   var body: some View {
-    let least: CGFloat = type.isAccessibilitySize ? 280 : 156
+    let least: CGFloat = type.isAccessibilitySize ? 280 : 162
     LazyVGrid(columns: [GridItem(.adaptive(minimum: least), spacing: 10)], spacing: 10) {
       ForEach(items) { item in
         ControlTile(item: item, panel: panel, owner: owner)

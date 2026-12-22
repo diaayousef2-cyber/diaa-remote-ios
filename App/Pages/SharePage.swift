@@ -598,8 +598,7 @@ private struct CarFileSheet: View {
     .background(Color.dBackground.ignoresSafeArea())
     .animation(.dSmooth, value: board.progress == nil)
     .animation(.dSmooth, value: board.localItems.count)
-    .presentationDetents([.medium, .large])
-    .presentationDragIndicator(.visible)
+    .sheetSizes()
   }
 }
 

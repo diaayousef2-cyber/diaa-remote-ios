@@ -284,6 +284,7 @@ private struct SliderTile: View {
   let item: PanelItem
   let panel: Panel
   @Environment(Session.self) private var session
+  @Environment(\.nested) private var nested
   @State private var start: Double?
   @State private var raw: Double = 0
   @State private var tick: Int = 0
@@ -305,16 +306,16 @@ private struct SliderTile: View {
     GeometryReader { proxy in
       let width: CGFloat = proxy.size.width
       ZStack(alignment: item.inverted ? .trailing : .leading) {
-        Color.dSurface
+        nested ? Color.dSurfaceAlt : Color.dSurface
         LinearGradient(
           colors: [tint.opacity(0.24), tint.opacity(0.5)],
           startPoint: item.inverted ? .trailing : .leading,
           endPoint: item.inverted ? .leading : .trailing
         )
         .frame(width: max(0, width * fraction))
+        // The handle would lie on the words: it is there while the finger needs it.
         .overlay(alignment: item.inverted ? .leading : .trailing) {
-          Capsule().fill(tint).frame(width: 4, height: dragging ? 44 : 30)
-            .padding(.horizontal, 5).opacity(fraction > 0.04 ? 1 : 0)
+          Rectangle().fill(tint).frame(width: dragging ? 4 : 2).opacity(fraction > 0 ? 1 : 0)
         }
         labels(tint)
         HorizontalPan(

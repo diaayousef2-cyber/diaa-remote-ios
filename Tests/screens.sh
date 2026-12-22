@@ -10,8 +10,8 @@ talk="$PWD/build/talk"
 mkdir -p "$out" "$talk"
 export SIMCTL_CHILD_DIAA_DEMO_DIR="$PWD/Tests/Vectors" SIMCTL_CHILD_DIAA_SHOTS="$talk"
 
-ditto -x -k build/simulator.zip build/app
-app="$PWD/build/app/DiaaRemote.app"
+xcodebuild -quiet -project DiaaRemote.xcodeproj -scheme DiaaRemote -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$PWD/build/Simulator" CODE_SIGNING_ALLOWED=NO ARCHS=arm64 build || exit 1
+app="$PWD/build/Simulator/Build/Products/Debug-iphonesimulator/DiaaRemote.app"
 device=$(xcrun simctl list devices available -j | python3 -c '
 import json, re, sys
 kind = sys.argv[1]

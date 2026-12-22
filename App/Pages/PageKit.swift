@@ -208,7 +208,7 @@ enum Words {
   }
 
   static func bytes(_ count: Int) -> String {
-    ByteCountFormatter.string(fromByteCount: Int64(count), countStyle: .file)
+    count == 0 ? "0 KB" : ByteCountFormatter.string(fromByteCount: Int64(count), countStyle: .file)
   }
 
   /// "log_failed_holds" → "Log failed holds"

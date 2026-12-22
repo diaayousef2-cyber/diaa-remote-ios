@@ -197,7 +197,7 @@ private struct LinkQuality: View {
       Image(systemName: symbol).font(.caption.weight(.bold)).foregroundStyle(tint)
         .frame(width: 26, height: 26).background(Circle().fill(tint.opacity(0.16)))
       VStack(alignment: .leading, spacing: 0) {
-        Text(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .binary))
+        Text(Words.bytes(bytes))
           .font(.footnote.weight(.semibold).monospacedDigit()).foregroundStyle(Color.dText)
           .contentTransition(.numericText())
         Text(name).font(.caption2).foregroundStyle(Color.dMuted)

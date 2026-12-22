@@ -416,8 +416,7 @@ private struct ModuleSheet: View {
       .padding(18)
     }
     .background(Color.dBackground.ignoresSafeArea())
-    .presentationDetents([.medium, .large])
-    .presentationDragIndicator(.visible)
+    .sheetSizes()
   }
 }
 

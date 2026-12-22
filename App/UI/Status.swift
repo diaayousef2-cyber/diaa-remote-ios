@@ -340,8 +340,7 @@ private struct DetailSheet: View {
       .navigationBarTitleDisplayMode(.inline)
       .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
     }
-    .presentationDetents([.medium, .large])
-    .presentationDragIndicator(.visible)
+    .sheetSizes()
     .watches(panel, [item.id], for: "detail")
     .onChange(of: values, initial: true) { _, now in recorder.add(now) }
   }

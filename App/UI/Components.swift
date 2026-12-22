@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // The pieces every page is built from.
 
@@ -29,11 +30,39 @@ struct Card<Content: View>: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       if let title { CardTitle(title: title, systemImage: systemImage, tint: tint) }
-      content
+      content.environment(\.nested, true)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(16)
     .cardSurface()
+  }
+}
+
+private struct NestedKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+  /// Inside a card: what lies on it needs another shade to be seen.
+  var nested: Bool {
+    get { self[NestedKey.self] }
+    set { self[NestedKey.self] = newValue }
+  }
+}
+
+private struct CardSurface: ViewModifier {
+  let radius: CGFloat
+  let tint: Color?
+  @Environment(\.nested) private var nested
+
+  func body(content: Content) -> some View {
+    let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+    content
+      .background {
+        ZStack {
+          shape.fill(nested ? Color.dSurfaceAlt : Color.dSurface)
+          if let tint { shape.fill(tint.opacity(0.14)) }
+        }
+      }
+      .overlay { shape.strokeBorder(Color.dBorder.opacity(0.45), lineWidth: 0.5) }
+      .contentShape(shape)
   }
 }
 
@@ -55,19 +84,16 @@ struct CardTitle: View {
 }
 
 extension View {
-  /// The rounded surface of a card, without padding.
+  /// The rounded surface of a card, without padding. Inside another card it is a shade deeper.
   func cardSurface(radius: CGFloat = Metrics.radius, tint: Color? = nil) -> some View {
-    let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-    return
-      self
-      .background {
-        ZStack {
-          shape.fill(Color.dSurface)
-          if let tint { shape.fill(tint.opacity(0.14)) }
-        }
-      }
-      .overlay { shape.strokeBorder(Color.dBorder.opacity(0.45), lineWidth: 0.5) }
-      .contentShape(shape)
+    modifier(CardSurface(radius: radius, tint: tint))
+  }
+
+  /// Half height or full on a phone; a whole form on an iPad, where half a sheet cuts it off.
+  func sheetSizes() -> some View {
+    presentationDetents(UIDevice.current.userInterfaceIdiom == .pad ? [.large] : [.medium, .large])
+      .presentationDragIndicator(.visible)
+      .environment(\.nested, false)
   }
 
   func pageBackground() -> some View {
