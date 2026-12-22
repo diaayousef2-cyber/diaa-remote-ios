@@ -41,7 +41,6 @@ struct ScreenFull: View {
     .persistentSystemOverlays(.hidden)
     .defersSystemGestures(on: .all)
     .preferredColorScheme(.dark)
-    .staysAwake()
     .onAppear { follow() }
     .onDisappear {
       live.hide("full")

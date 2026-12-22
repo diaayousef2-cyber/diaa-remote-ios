@@ -51,7 +51,6 @@ struct CameraFull: View {
     .persistentSystemOverlays(bars ? .automatic : .hidden)
     .preferredColorScheme(.dark)
     .environment(\.colorScheme, .dark)
-    .staysAwake()
     .onAppear { follow() }
     .onDisappear {
       live.keepStill(of: current.id)

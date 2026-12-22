@@ -88,7 +88,6 @@ private struct ScreenPreview: View {
       .aspectRatio(max(1, live.player.picture.aspect), contentMode: .fit)
       quick
     }
-    .staysAwake()
   }
 
   private var picture: some View {

@@ -233,26 +233,6 @@ extension View {
       self
     }
   }
-
-  /// The phone's screen stays on while a picture plays, if the owner wants that.
-  func staysAwake() -> some View { modifier(StayAwake()) }
-}
-
-private struct StayAwake: ViewModifier {
-  @AppStorage(Pref.keepAwake) private var keep = false
-  // Full screen and the page behind it overlap for a moment.
-  private static var shown = 0
-
-  func body(content: Content) -> some View {
-    content
-      .onAppear { count(1) }
-      .onDisappear { count(-1) }
-  }
-
-  private func count(_ change: Int) {
-    Self.shown = max(0, Self.shown + change)
-    UIApplication.shared.isIdleTimerDisabled = keep && Self.shown > 0
-  }
 }
 
 @MainActor enum Turn {

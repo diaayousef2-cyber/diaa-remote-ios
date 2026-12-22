@@ -50,6 +50,7 @@ func group(_ name: String, _ tests: () -> Void) {
 }
 
 group("wire", wireTests)
+group("login", loginTests)
 group("radio", radioTests)
 group("models", modelTests)
 group("session", sessionTests)

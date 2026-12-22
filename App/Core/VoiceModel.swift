@@ -26,6 +26,7 @@ protocol VoiceAudio: AnyObject {
 
   private(set) var talk = Phase.idle
   private(set) var listen = Phase.idle
+  var busy: Bool { talk != .idle || listen != .idle }
   /// The talk goes on without a finger on the button.
   private(set) var handsFree = false
   /// The voice as it is sent and as it is heard, 0 to 1.
@@ -80,9 +81,12 @@ protocol VoiceAudio: AnyObject {
     case true?: start(free)
     case false?: talkProblem = VoiceWords.noMicrophone
     case nil:
+      let mine = talkTurn
       audio.ask { [weak self] may in
+        // Gone meanwhile: the page, the link or the permission in the car.
+        guard let self, self.talkTurn == mine, self.session?.can("talk") == true else { return }
         // The question took the finger off the button: only a talk without one begins now.
-        if !may { self?.talkProblem = VoiceWords.noMicrophone } else if free { self?.start(true) }
+        if !may { self.talkProblem = VoiceWords.noMicrophone } else if free { self.start(true) }
       }
     }
   }
@@ -196,6 +200,8 @@ protocol VoiceAudio: AnyObject {
         self.listen = .live(Date())
         self.run()
       case .failure(let error):
+        // It may open all the same, for nobody.
+        if error.code == "timeout" { self.session?.send("listen.stop") }
         self.closeListen()
         self.listenProblem = VoiceWords.refused(error, talking: false)
       }
@@ -222,11 +228,10 @@ protocol VoiceAudio: AnyObject {
 
   /// Everything off, now: the page was left, a call came, the sound was taken.
   func stop(because why: String = "") {
-    let (talked, listened) = (talk != .idle, listen != .idle)
-    if talked {
-      finish()
-      session?.send("talk.stop")
-    }
+    let (talked, listened, live) = (talk != .idle, listen != .idle, talk.isLive)
+    talkTurn += 1
+    finish()
+    if live { session?.send("talk.stop") }
     if listened { listen(false) }
     if talked { talkProblem = why } else if listened { listenProblem = why }
   }
@@ -264,6 +269,7 @@ protocol VoiceAudio: AnyObject {
   /// The link is gone.
   func end() {
     let (talked, listened) = (talk != .idle, listen != .idle)
+    talkTurn += 1
     closeTalk()
     closeListen()
     if talked { talkProblem = VoiceWords.lost } else if listened { listenProblem = VoiceWords.lost }

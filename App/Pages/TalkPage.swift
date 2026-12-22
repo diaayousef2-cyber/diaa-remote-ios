@@ -276,7 +276,7 @@ private struct ListenCard: View {
             Text("Listen to the cabin").font(.headline).foregroundStyle(Color.dText)
             Group {
               switch voice.listen {
-              case .live(let since): Text("Live for ") + Text(since, style: .timer)
+              case .live(let since): Text("Live for \(Text(since, style: .timer))")
               case .opening: Text("Opening the microphone")
               case .idle: Text("The car's screen shows that you listen")
               }

@@ -196,6 +196,68 @@ func wireTests() {
   throwsError("file too long") { _ = try Frame.file(1, offset: 0, bytes: Data(count: Frame.chunk + 1)) }
 }
 
+// MARK: a whole login over a real link's frames
+
+/// Raw deflate with the fixed codes and nothing repeated.
+private func deflate(_ plain: Data) -> Data {
+  var bits = [Bool]()
+  func code(_ value: Int, _ count: Int) { for i in (0..<count).reversed() { bits.append(value >> i & 1 == 1) } }
+  bits += [true, true, false]
+  for byte in plain { byte < 144 ? code(0x30 + Int(byte), 8) : code(0x190 + Int(byte) - 144, 9) }
+  code(0, 7)
+  var out = Data(count: (bits.count + 7) / 8)
+  for (i, bit) in bits.enumerated() where bit { out[i / 8] |= 1 << UInt8(i % 8) }
+  return out
+}
+
+private func deflatedFrame(_ row: Row) -> Data {
+  let packed = try! Pack.encode(row)
+  var body = Data(), size = packed.count
+  repeat {
+    body.append(UInt8(size & 0x7F) | (size > 0x7F ? 0x80 : 0))
+    size >>= 7
+  } while size > 0
+  return frame(5, body + deflate(packed))
+}
+
+private final class ScriptedPort: BytePort {
+  let queue = DispatchQueue(label: "test.port")
+  var data: ((Data) -> Void)?
+  let waiting = 0
+  func open(ready: @escaping (String, String) -> Void, data: @escaping (Data) -> Void, closed: @escaping (String) -> Void) {
+    self.data = data
+    ready("pin", "192.168.1.2")
+  }
+  func write(_ bytes: Data) {}
+  func close() {}
+}
+
+/// The car's welcome comes plain or deflated, in whatever parts.
+func loginTests() {
+  let row: Row = [
+    "type": "welcome", "re": 1, "video": true, "process": "p", "boot": 412,
+    "allows": ["controls", "status", "screen", "cameras", "talk", "listen", "é"], "links": ["addresses": ["192.168.1.2"]] as Row,
+  ]
+  for (whole, part) in [(try! Frame.message(Pack.encode(row)), 1000), (deflatedFrame(row), 1000), (deflatedFrame(row), 1)] {
+    let port = ScriptedPort(), world = World()
+    let login = Login(StreamLink(port, address: "192.168.1.2"), services: world.services, reach: 5)
+    var welcomed: Row?, ends = 0
+    login.decide = { login in
+      .prove(Car(id: "car-1", name: "Song", device: "dev", token: "t", pin: "pin", addresses: [], radio: "", lastConnected: nil, lastKind: .wifi))
+    }
+    login.onWelcome = { welcomed = $2 }
+    login.onEnd = { _, _ in ends += 1 }
+    login.start()
+    let hello = try! Frame.message(Pack.encode(["type": "hello", "protocol": 2, "version": "6.0.0", "name": "Song", "id": "car-1", "nonce": "n", "transport": "wifi", "video": true]))
+    port.queue.sync {
+      for at in stride(from: 0, to: (hello + whole).count, by: part) { port.data?(Data((hello + whole).dropFirst(at).prefix(part))) }
+    }
+    wait(2) { welcomed != nil || ends > 0 }
+    equal(welcomed?.texts("allows") ?? [], row.texts("allows"))
+    check(welcomed?.int("boot") == 412 && ends == 0)
+  }
+}
+
 // MARK: Bluetooth packets
 
 /// The car's side of the packets: cuts messages up, deflated bodies included.

@@ -195,6 +195,13 @@ private func talking() {
   sound.mayRecord = true
   sound.asked?(true)
   equal(voice.talk, .idle)
+  // Allowed only after the page was left: nothing opens for nobody.
+  sound.mayRecord = nil
+  voice.press(handsFree: true)
+  voice.stop()
+  let starts = link.all("talk.start").count
+  sound.asked?(true)
+  check(voice.talk == .idle && link.all("talk.start").count == starts)
   sound.mayRecord = false
   voice.press()
   equal(voice.talkProblem, VoiceWords.noMicrophone)
@@ -237,6 +244,13 @@ private func listening() {
   voice.listen(true)
   link.say(["type": "error", "re": link.last("listen.start")["id"]!, "code": "no_sign", "message": "x"])
   check(voice.listen == .idle && voice.listenProblem.contains("sign"))
+  // No answer: the car may open its microphone all the same, and is told not to.
+  let quiet = link.all("listen.stop").count
+  voice.listen(true)
+  world.timers.pass(5)
+  link.say(["type": "values", "values": [Row]()])
+  world.timers.pass(11)
+  check(voice.listen == .idle && link.all("listen.stop").count == quiet + 1)
   voice.listen(true)
   link.say(["type": "result", "re": link.last("listen.start")["id"]!, "stream": 3])
   link.say(["type": "listen.ended", "stream": 3, "reason": "car"])

@@ -271,13 +271,15 @@ struct RootView: View {
     }
     .onChange(of: session.allowed) { _, _ in withAnimation(.dSmooth) { router.refresh(session) } }
     .onChange(of: keepAwake) { _, _ in holdAwake() }
+    .onChange(of: session.voice.busy) { _, _ in holdAwake() }
     .onChange(of: session.pairing != nil) { _, asks in
       if asks && !isNew { router.connection = true }
     }
   }
 
+  /// As the owner wants it, and while somebody talks or listens: locked, the phone would end that.
   private func holdAwake() {
-    UIApplication.shared.isIdleTimerDisabled = keepAwake && session.online && phase == .active
+    UIApplication.shared.isIdleTimerDisabled = (keepAwake || session.voice.busy) && session.online && phase == .active
   }
 }
 
