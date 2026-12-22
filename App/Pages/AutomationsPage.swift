@@ -42,6 +42,13 @@ struct Rule: Identifiable {
     ("TIMED", "Every so often"), ("BUTTON", "Steering button"), ("GESTURE", "Screen gesture"),
   ]
 
+  /// The known kinds in their order, then any the car has that this app does not know yet.
+  static func groups(_ rules: [Rule]) -> [(value: String, title: String)] {
+    let known = Set(kinds.map(\.value))
+    let others = Set(rules.map(\.kind)).subtracting(known).sorted()
+    return kinds + others.map { (value: $0, title: Words.title($0)) }
+  }
+
   static func title(kind: String) -> String {
     kinds.first { $0.value == kind }?.title ?? Words.title(kind)
   }
@@ -287,7 +294,7 @@ struct AutomationsPage: View {
         SkeletonRows(count: 6)
       }
     }
-    ForEach(Rule.kinds, id: \.value) { kind in
+    ForEach(Rule.groups(rules), id: \.value) { kind in
       let group = rules.filter { $0.kind == kind.value }
       if !group.isEmpty {
         header(kind.value, kind.title, group)

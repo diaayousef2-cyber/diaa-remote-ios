@@ -12,6 +12,7 @@ struct SharePage: View {
   @State private var importing = false
   @State private var apk = false
   @State private var downloads = false
+  @State private var opened: CompanionItem?
   @State private var bin = Bin()
 
   private var board: CompanionClient { session.companion }
@@ -20,31 +21,42 @@ struct SharePage: View {
   var body: some View {
     ScrollView {
       VStack(spacing: 14) {
-        TransferCard()
+        DevicesCard()
         if files && !board.offers.isEmpty { OffersCard().transition(.dArrive) }
-        TextCard().appearStagger(0)
+        TextCard(downloads: downloads).appearStagger(0)
+        if !board.inbox.isEmpty { ReceivedClip(text: board.inbox).transition(.dArrive) }
         if files {
-          SendCard(downloads: $downloads) { asApk in
+          ActionTiles(downloads: $downloads) { asApk in
             apk = asApk
             importing = true
           }
           .appearStagger(1)
-          CarFilesCard().appearStagger(2)
+          CarGallery(opened: $opened).appearStagger(2)
         } else if session.online {
-          InfoNote(text: "Files, apps and captures need Wi-Fi. Text works over Bluetooth too.", symbol: "wifi")
-            .padding(14).cardSurface()
+          Banner(text: "Files and captures come back with Wi-Fi", symbol: "wifi", tint: .dBlue)
         }
         LibraryCard(preview: $preview, bin: bin).appearStagger(3)
       }
-      .pageColumn(760)
+      .pageColumn(860)
       .animation(.dSmooth, value: files)
       .animation(.dSmooth, value: board.offers.count)
+      .animation(.dSmooth, value: board.inbox)
     }
     .scrollDismissesKeyboard(.interactively)
     .pageBackground()
     .navigationTitle("Share")
     .overlay(alignment: .bottom) { UndoBar(bin: bin) }
     .quickLookPreview($preview, in: board.localItems)
+    .sheet(item: $opened) { item in
+      CarFileSheet(item: item) { file in
+        opened = nil
+        // The sheet has to be gone before the next one can come.
+        Task { @MainActor in
+          try? await Task.sleep(for: .milliseconds(450))
+          preview = file
+        }
+      }
+    }
     .fileImporter(isPresented: $importing, allowedContentTypes: types) { result in
       switch result {
       case .success(let url): board.upload(url, apk: apk, downloads: downloads)
@@ -68,9 +80,10 @@ struct SharePage: View {
   private var types: [UTType] { apk ? [UTType(filenameExtension: "apk") ?? .item] : [.item] }
 }
 
-// MARK: - Transfer in progress
+// MARK: - The two devices
 
-private struct TransferCard: View {
+/// This phone and the car, with what travels between them.
+private struct DevicesCard: View {
   @Environment(Session.self) private var session
   @State private var note = ""
   @State private var seen: String?
@@ -78,36 +91,33 @@ private struct TransferCard: View {
   var body: some View {
     let board = session.companion
     let busy = board.progress != nil
-    VStack {
+    // Core words a download this way; everything else goes to the car.
+    let incoming = board.capturing || board.message.hasPrefix("Receiving")
+    VStack(spacing: 14) {
+      HStack(spacing: 12) {
+        device("iphone", "This phone", .dAccent)
+        middle(board, busy: busy, incoming: incoming)
+        device("car.side.fill", session.car?.name ?? "No car", session.online ? .dBlue : .dMuted)
+      }
       if busy || !note.isEmpty {
-        HStack(spacing: 14) {
-          if let progress = board.progress {
-            RingGauge(value: progress, tint: .dAccent, lineWidth: 6) {
-              Text("\(Int(progress * 100))").font(.caption.weight(.bold)).monospacedDigit()
-                .contentTransition(.numericText())
-            }
-            .frame(width: 52, height: 52)
-            .transition(.dMorph)
-          } else {
-            Image(systemName: "text.bubble").foregroundStyle(Color.dAccent).font(.title3)
+        HStack(spacing: 10) {
+          Text(note.isEmpty ? board.message : note).font(.footnote.weight(.medium))
+            .foregroundStyle(Color.dText).lineLimit(2).contentTransition(.opacity)
+          Spacer(minLength: 0)
+          if busy {
+            Button("Cancel") { board.cancelFile() }.buttonStyle(PillButtonStyle(tint: .dDanger))
           }
-          Text(board.message).font(.subheadline).foregroundStyle(Color.dText)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentTransition(.opacity)
-          if busy { Button("Cancel") { board.cancelFile() }.buttonStyle(PillButtonStyle(tint: .dDanger)) }
         }
-        .padding(14)
-        .cardSurface(tint: busy ? .dAccent : nil)
-        .transition(.dArrive)
-        .accessibilityElement(children: .contain)
+        .transition(.opacity)
         .accessibilityAddTraits(.updatesFrequently)
       }
     }
+    .padding(18)
+    .cardSurface(tint: busy || board.capturing ? .dAccent : nil)
     .animation(.dSmooth, value: busy)
     .animation(.dSmooth, value: note)
     .onChange(of: busy) { was, now in if was && !now { Haptic.success() } }
     .task(id: board.message) {
-      // Each new message shows for a while, then the card leaves.
       // What was said before the page opened is old news, unless it is still going on.
       let old = seen == nil && !busy && !board.capturing
       seen = board.message
@@ -116,6 +126,42 @@ private struct TransferCard: View {
       try? await Task.sleep(for: .seconds(6))
       if !Task.isCancelled && !board.capturing { note = "" }
     }
+  }
+
+  private func device(_ symbol: String, _ name: String, _ tint: Color) -> some View {
+    VStack(spacing: 7) {
+      IconBadge(symbol: symbol, tint: tint, size: 58)
+      Text(name).font(.caption.weight(.semibold)).foregroundStyle(Color.dText).lineLimit(1)
+    }
+    .frame(width: 92)
+    .accessibilityElement(children: .combine)
+  }
+
+  private func middle(_ board: CompanionClient, busy: Bool, incoming: Bool) -> some View {
+    ZStack {
+      FlowDots(active: busy || board.capturing, tint: .dAccent, reversed: incoming, count: 6)
+      if let progress = board.progress {
+        RingGauge(value: progress, tint: .dAccent, lineWidth: 6) {
+          Text("\(Int(progress * 100))").font(.footnote.weight(.bold)).monospacedDigit()
+            .contentTransition(.numericText())
+        }
+        .frame(width: 58, height: 58)
+        .background(Circle().fill(Color.dSurface))
+        .transition(.dMorph)
+        .accessibilityLabel("Transfer")
+        .accessibilityValue("\(Int(progress * 100)) percent")
+      } else {
+        Image(systemName: session.kind?.symbol ?? "wifi.slash").font(.subheadline.weight(.bold))
+          .foregroundStyle(session.online ? Color.dAccent : Color.dMuted)
+          .frame(width: 38, height: 38)
+          .background(Circle().fill(Color.dSurface))
+          .overlay(Circle().stroke(Color.dBorder.opacity(0.6), lineWidth: 1))
+          .transition(.dMorph)
+          .accessibilityLabel(session.connection.words)
+      }
+    }
+    .frame(maxWidth: .infinity).frame(height: 60)
+    .padding(.bottom, 20)
   }
 }
 
@@ -126,18 +172,20 @@ private struct OffersCard: View {
 
   var body: some View {
     let board = session.companion
-    Card("The car wants to send", systemImage: "tray.and.arrow.down.fill") {
+    Card("For you", systemImage: "tray.and.arrow.down.fill") {
       ForEach(board.offers) { offer in
         HStack(spacing: 12) {
-          FileMark(name: offer.name)
-          VStack(alignment: .leading, spacing: 2) {
-            Text(offer.name).font(.subheadline.weight(.medium)).lineLimit(2)
-            Text(Words.bytes(offer.size)).font(.caption).foregroundStyle(Color.dMuted)
+          CarThumbView(item: offer, ratio: 1).frame(width: 64, height: 64)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+          VStack(alignment: .leading, spacing: 5) {
+            Text(offer.name).font(.subheadline.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+            FactChip(text: Words.bytes(offer.size), symbol: "doc.fill", tint: .dBlue)
           }
           Spacer(minLength: 4)
           Button("Dismiss", systemImage: "xmark") { withAnimation(.dSmooth) { board.dismiss(offer) } }
-            .labelStyle(.iconOnly).foregroundStyle(Color.dMuted)
-          Button("Receive") { board.download(offer) }
+            .labelStyle(.iconOnly).foregroundStyle(Color.dMuted).frame(width: 34, height: 44)
+          Button("Receive", systemImage: "arrow.down") { board.download(offer) }
+            .labelStyle(.iconOnly)
             .buttonStyle(PillButtonStyle(prominent: true))
             .disabled(board.progress != nil || board.capturing)
         }
@@ -156,11 +204,22 @@ private struct PastedText: Transferable {
   }
 }
 
+/// Something dropped on the page from another app.
+private struct Dropped: Transferable {
+  let text: String?
+  let file: URL?
+  static var transferRepresentation: some TransferRepresentation {
+    ProxyRepresentation(importing: { (paste: PastedText) in Dropped(text: paste.text, file: nil) })
+    ProxyRepresentation(importing: { (media: PickedMedia) in Dropped(text: nil, file: media.url) })
+  }
+}
+
 private struct TextCard: View {
   @Environment(Session.self) private var session
+  let downloads: Bool
   @State private var draft = ""
   @State private var chosen = ""
-  @State private var sent = 0
+  @State private var over = false
   @FocusState private var typing: Bool
 
   private var board: CompanionClient { session.companion }
@@ -171,101 +230,99 @@ private struct TextCard: View {
   private var fits: Bool { (1...8192).contains(draft.utf8.count) }
 
   var body: some View {
-    Card("Text", systemImage: "text.quote") {
-      if session.cars.isEmpty {
-        InfoNote(text: "Pair a car first.", symbol: "car")
-      } else {
-        if session.cars.count > 1 {
-          Picker("Send to", selection: Binding(get: { target }, set: { chosen = $0 })) {
-            ForEach(session.cars) { car in Text(car.name).tag(car.id) }
-          }
+    let kind = ClipKind(draft)
+    let zone = RoundedRectangle(cornerRadius: Metrics.radius, style: .continuous)
+    VStack(alignment: .leading, spacing: 12) {
+      if session.cars.count > 1 {
+        Picker("Send to", selection: Binding(get: { target }, set: { chosen = $0 })) {
+          ForEach(session.cars) { car in Text(car.name).tag(car.id) }
         }
-        TextField("Text or link for the car", text: $draft, axis: .vertical)
-          .lineLimit(1...6).focused($typing).fieldSurface()
-        FlowLayout(spacing: 8) {
-          PasteButton(payloadType: PastedText.self) { items in
-            let text = items.first?.text ?? ""
-            Task { @MainActor in send(text) }
-          }
-          .buttonBorderShape(.capsule).tint(Color.dAccent)
-          .accessibilityLabel("Paste and send to the car")
-          Button {
-            send(draft)
-            if fits { draft = "" }
-          } label: {
-            Label("To clipboard", systemImage: "paperplane.fill").symbolEffect(.bounce, value: sent)
-          }
-          .buttonStyle(PillButtonStyle(prominent: fits)).disabled(!fits)
-          Button("As text file", systemImage: "doc.text") {
-            if board.sendTextFile(draft, car: target) {
-              draft = ""
-              Haptic.success()
-            }
-          }
-          .buttonStyle(PillButtonStyle()).disabled(!fits)
-        }
-        if draft.utf8.count > 8192 {
-          Text("Up to 8 KB at a time").font(.caption).foregroundStyle(Color.dDanger)
-        }
-        if board.queued.contains(target) { waiting }
       }
+      HStack(alignment: .top, spacing: 12) {
+        IconBadge(
+          symbol: draft.isEmpty ? "square.and.arrow.down.on.square" : kind.symbol,
+          tint: draft.isEmpty ? .dAccent : kind.tint)
+        TextField("Write, paste or drop something for the car", text: $draft, axis: .vertical)
+          .lineLimit(1...6).focused($typing).frame(minHeight: 44)
+      }
+      if case .place = kind { ClipPreview(text: draft).transition(.dArrive) }
+      buttons
+      if board.queued.contains(target) { waiting.transition(.opacity) }
       if board.textFileNeedsRetry {
-        Button("Save the received text file again") { board.importTextFile() }
-          .buttonStyle(PillButtonStyle(tint: .dWarning))
+        Button("Save the received text file again", systemImage: "arrow.clockwise") {
+          board.importTextFile()
+        }
+        .buttonStyle(PillButtonStyle(tint: .dWarning))
       }
-      if !board.inbox.isEmpty { inbox.transition(.dArrive) }
     }
-    .animation(.dSmooth, value: board.inbox)
+    .padding(16)
+    .background(zone.fill(over ? Color.dAccent.opacity(0.18) : Color.dSurface))
+    .overlay {
+      zone.strokeBorder(
+        Color.dAccent.opacity(over ? 1 : 0.55),
+        style: StrokeStyle(lineWidth: over ? 2.5 : 1.5, dash: [7, 5]))
+    }
+    .disabled(session.cars.isEmpty)
+    .animation(.dSmooth, value: draft.isEmpty)
+    .animation(.dSmooth, value: kind.name)
+    .animation(.dSnappy, value: over)
     .animation(.dSmooth, value: board.queued)
+    .dropDestination(for: Dropped.self) { items, _ in
+      guard let first = items.first else { return false }
+      if let text = first.text { send(text) }
+      if let file = first.file { board.upload(file, apk: false, downloads: downloads) }
+      return true
+    } isTargeted: { over = $0 }
+  }
+
+  private var buttons: some View {
+    FlowLayout(spacing: 8) {
+      PasteButton(payloadType: PastedText.self) { items in
+        let text = items.first?.text ?? ""
+        Task { @MainActor in send(text) }
+      }
+      .buttonBorderShape(.capsule).tint(Color.dAccent)
+      .accessibilityLabel("Paste and send to the car")
+      if !draft.isEmpty {
+        Button("Send", systemImage: "paperplane.fill") {
+          send(draft)
+          draft = ""
+        }
+        .buttonStyle(PillButtonStyle(prominent: true)).disabled(!fits)
+        Button("As file", systemImage: "doc.text") {
+          if board.sendTextFile(draft, car: target) {
+            draft = ""
+            Haptic.success()
+          }
+        }
+        .buttonStyle(PillButtonStyle()).disabled(!fits)
+      }
+      if draft.utf8.count > 8192 {
+        FactChip(text: "Up to 8 KB", symbol: "exclamationmark.triangle.fill", tint: .dDanger)
+      }
+    }
   }
 
   private var waiting: some View {
     HStack {
-      Label(session.online ? "Sending" : "Goes out as soon as the car is connected", systemImage: "clock")
-        .font(.caption).foregroundStyle(Color.dMuted)
+      FactChip(
+        text: session.online ? "Sending" : "Waits for the car", symbol: "clock.fill", tint: .dWarning)
       Spacer()
-      if session.online { Button("Send again") { board.flush() }.font(.caption.weight(.semibold)) }
-    }
-  }
-
-  private var inbox: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      HStack {
-        Text("From the car").font(.caption.weight(.semibold)).foregroundStyle(Color.dMuted)
-        Spacer()
-        if let link = link {
-          Link(destination: link) { Label("Open", systemImage: "safari") }.font(.caption.weight(.semibold))
-        }
-        ShareLink(item: board.inbox) { Image(systemName: "square.and.arrow.up") }.font(.caption)
-        Button("Copy", systemImage: "doc.on.doc") {
-          UIPasteboard.general.string = board.inbox
-          Haptic.success()
-        }
-        .font(.caption.weight(.semibold))
+      if session.online {
+        Button("Send again") { board.flush() }.font(.caption.weight(.semibold))
       }
-      Text(board.inbox).font(.subheadline).lineLimit(8).textSelection(.enabled)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
-    .padding(12)
-    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.dSurfaceAlt))
-  }
-
-  private var link: URL? {
-    let text = board.inbox.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard let url = URL(string: text), url.scheme == "https" || url.scheme == "http", url.host != nil
-    else { return nil }
-    return url
   }
 
   private func send(_ text: String) {
+    guard !text.isEmpty else { return }
     board.sendClipboard(text, car: target)
     typing = false
-    sent += 1
     Haptic.tap()
   }
 }
 
-// MARK: - Files to the car
+// MARK: - Actions
 
 private struct PickedMedia: Transferable {
   let url: URL
@@ -282,40 +339,28 @@ private struct PickedMedia: Transferable {
   }
 }
 
-private struct SendCard: View {
+private struct ActionTiles: View {
   @Environment(Session.self) private var session
   @Binding var downloads: Bool
   let pick: (Bool) -> Void
   @State private var media: PhotosPickerItem?
   @State private var preparing = false
+  private let live = LiveModel.shared
 
   var body: some View {
     let board = session.companion
-    let busy = board.progress != nil || board.capturing || preparing
-    Card("Send to the car", systemImage: "arrow.up.doc") {
-      HStack(spacing: 10) {
-        Button { pick(false) } label: { BigAction(title: "File", symbol: "doc", tint: .dAccent) }
-        PhotosPicker(selection: $media, matching: .any(of: [.images, .videos])) {
-          BigAction(title: "Photo", symbol: "photo.on.rectangle", tint: .dBlue)
-        }
-        Button { pick(true) } label: { BigAction(title: "App (APK)", symbol: "shippingbox", tint: .dPurple) }
-      }
-      .buttonStyle(PressableStyle())
-      .disabled(busy)
-      .opacity(busy ? 0.5 : 1)
-      .shimmer(preparing)
+    VStack(spacing: 12) {
+      grid(board, busy: board.progress != nil || preparing)
       if board.customFolder {
         Picker("Folder in the car", selection: $downloads) {
           Text("Chosen folder").tag(false)
           Text("Downloads").tag(true)
         }
         .pickerStyle(.segmented)
-      } else {
-        InfoNote(text: "Files land in the car's Downloads folder. Another one can be chosen in Remote on the car.")
       }
       if !board.installMessage.isEmpty {
-        Label(board.installMessage, systemImage: "shippingbox").font(.subheadline)
-          .foregroundStyle(Color.dText).transition(.dArrive)
+        Banner(text: board.installMessage, symbol: "shippingbox.fill", tint: .dPurple)
+          .transition(.dArrive)
       }
     }
     .animation(.dSmooth, value: board.installMessage)
@@ -324,6 +369,44 @@ private struct SendCard: View {
       media = nil
       Task { await send(item) }
     }
+    .task {
+      live.use(session)
+      await live.loadCameras()
+    }
+  }
+
+  private func grid(_ board: CompanionClient, busy: Bool) -> some View {
+    LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 10)], spacing: 10) {
+      Group {
+        Button { pick(false) } label: { TileLabel("Send file", "doc.fill", .dAccent) }
+        PhotosPicker(selection: $media, matching: .any(of: [.images, .videos])) {
+          TileLabel("Send photo", "photo.fill.on.rectangle.fill", .dBlue)
+        }
+        Button { pick(true) } label: { TileLabel("Install app", "shippingbox.fill", .dPurple) }
+        Button { board.capture("screen", photo: true) } label: {
+          TileLabel("Screenshot", "camera.viewfinder", .dAmber)
+        }
+      }
+      .disabled(busy || board.capturing)
+      Button {
+        if board.capturing { board.stopCapture() } else { board.capture("screen", photo: false) }
+      } label: {
+        TileLabel(
+          board.capturing ? "Stop" : "Record screen",
+          board.capturing ? "stop.circle.fill" : "record.circle", .dDanger, on: board.capturing)
+      }
+      .disabled(busy)
+      Menu {
+        ForEach(live.cameras) { camera in
+          Button(camera.name, systemImage: camera.symbol) { board.capture(camera.id, photo: true) }
+        }
+      } label: {
+        TileLabel("Camera photo", "camera.fill", .dSuccess)
+      }
+      .disabled(busy || board.capturing || live.cameras.isEmpty)
+    }
+    .buttonStyle(PressableStyle())
+    .shimmer(preparing)
   }
 
   private func send(_ item: PhotosPickerItem) async {
@@ -338,44 +421,48 @@ private struct SendCard: View {
   }
 }
 
-private struct BigAction: View {
-  let title: String
-  let symbol: String
-  let tint: Color
+private struct TileLabel: View {
+  private let title: String
+  private let symbol: String
+  private let tint: Color
+  private let on: Bool
+  @Environment(\.isEnabled) private var enabled
+
+  init(_ title: String, _ symbol: String, _ tint: Color, on: Bool = false) {
+    self.title = title
+    self.symbol = symbol
+    self.tint = tint
+    self.on = on
+  }
+
   var body: some View {
-    VStack(spacing: 8) {
-      Image(systemName: symbol).font(.title3.weight(.semibold)).foregroundStyle(tint)
+    let shape = RoundedRectangle(cornerRadius: Metrics.radius, style: .continuous)
+    VStack(spacing: 9) {
+      Image(systemName: symbol).font(.title2.weight(.semibold)).foregroundStyle(tint)
+        .contentTransition(.symbolEffect(.replace))
+        .frame(height: 30)
       Text(title).font(.footnote.weight(.semibold)).foregroundStyle(Color.dText)
         .lineLimit(1).minimumScaleFactor(0.7)
     }
-    .frame(maxWidth: .infinity).padding(.vertical, 16)
-    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(tint.opacity(0.12)))
+    .frame(maxWidth: .infinity).padding(.vertical, 16).padding(.horizontal, 6)
+    .cardSurface(tint: tint)
+    .overlay { if on { shape.strokeBorder(tint, lineWidth: 2.5) } }
+    .opacity(enabled ? 1 : 0.45)
+    .animation(.dSnappy, value: on)
   }
 }
 
-// MARK: - Files on the car
+// MARK: - Gallery of the car
 
-private struct CarFilesCard: View {
+private struct CarGallery: View {
   @Environment(Session.self) private var session
+  @Binding var opened: CompanionItem?
   @State private var dvr = false
 
   private var board: CompanionClient { session.companion }
 
   var body: some View {
-    Card("On the car", systemImage: "car.side") {
-      FlowLayout(spacing: 8) {
-        Button("Screenshot", systemImage: "camera.viewfinder") { board.capture("screen", photo: true) }
-          .buttonStyle(PillButtonStyle()).disabled(busy)
-        if board.capturing {
-          Button("Stop recording", systemImage: "stop.fill") { board.stopCapture() }
-            .buttonStyle(PillButtonStyle(prominent: true, tint: .dDanger))
-        } else {
-          Button("Record the screen", systemImage: "record.circle") {
-            board.capture("screen", photo: false)
-          }
-          .buttonStyle(PillButtonStyle()).disabled(busy)
-        }
-      }
+    Card("On the car", systemImage: "photo.stack.fill") {
       Picker("Files on the car", selection: $dvr) {
         Text("Captures").tag(false)
         Text("Dashcam").tag(true)
@@ -387,46 +474,50 @@ private struct CarFilesCard: View {
     .onChange(of: board.capturing) { was, now in if was && !now && !dvr { board.list(dvr: false) } }
   }
 
-  private var busy: Bool { board.progress != nil || board.capturing }
-
   @ViewBuilder private var list: some View {
     if board.loading {
-      SkeletonRows(count: 3, height: 60)
+      SkeletonGrid(count: 4, height: 118)
     } else if dvr && !board.dvrConfigured {
-      InfoNote(text: "Choose the recording folder in Remote on the car first.", symbol: "folder.badge.gearshape")
+      PictureNote(text: "Choose the recording folder in Remote on the car", symbol: "folder.badge.gearshape")
     } else if board.remoteItems.isEmpty {
-      InfoNote(text: dvr ? "No videos in this folder." : "No captures yet.", symbol: "tray")
+      PictureNote(
+        text: dvr ? "No recordings in this folder" : "Take a screenshot or a photo above",
+        symbol: "photo.badge.plus")
     } else {
-      LazyVStack(spacing: 4) {
-        ForEach(board.remoteItems) { item in row(item) }
+      LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 10)], spacing: 10) {
+        ForEach(board.remoteItems) { item in
+          Button { opened = item } label: { cell(item) }.buttonStyle(PressableStyle())
+        }
       }
       if dvr && (board.currentPage > 0 || board.nextPage > 0) { pager }
     }
   }
 
-  private func row(_ item: CompanionItem) -> some View {
-    HStack(spacing: 12) {
-      FileMark(name: item.name)
-      VStack(alignment: .leading, spacing: 2) {
-        Text(item.name).font(.subheadline).lineLimit(1).truncationMode(.middle)
-        Text(Words.bytes(item.size)).font(.caption).foregroundStyle(Color.dMuted)
+  private func cell(_ item: CompanionItem) -> some View {
+    let saved = board.saved(item) != nil
+    return VStack(alignment: .leading, spacing: 0) {
+      CarThumbView(item: item)
+        .overlay(alignment: .topTrailing) {
+          if saved {
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(.white, Color.dSuccess)
+              .font(.headline).padding(7)
+          }
+        }
+      VStack(alignment: .leading, spacing: 1) {
+        Text(when(item)).font(.caption.weight(.semibold)).foregroundStyle(Color.dText).lineLimit(1)
+        Text(Words.bytes(item.size)).font(.caption2).foregroundStyle(Color.dMuted)
       }
-      Spacer(minLength: 4)
-      Button { board.download(item) } label: {
-        Image(systemName: saved(item) ? "checkmark" : "arrow.down").font(.subheadline.weight(.bold))
-          .foregroundStyle(saved(item) ? Color.dSuccess : Color.dAccent)
-          .contentTransition(.symbolEffect(.replace))
-          .frame(width: 40, height: 40)
-          .background(Circle().fill(Color.dAccent.opacity(0.14)))
-      }
-      .buttonStyle(PressableStyle()).disabled(busy)
-      .accessibilityLabel(saved(item) ? "Download again" : "Download")
+      .padding(.horizontal, 10).padding(.vertical, 8)
     }
-    .padding(.vertical, 6)
+    .background(Color.dSurfaceAlt)
+    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(item.name)
+    .accessibilityValue(saved ? "On this phone" : Words.bytes(item.size))
   }
 
-  private func saved(_ item: CompanionItem) -> Bool {
-    board.localItems.contains { $0.lastPathComponent == item.name }
+  private func when(_ item: CompanionItem) -> String {
+    FileDates.date(in: item.name)?.formatted(date: .abbreviated, time: .shortened) ?? item.name
   }
 
   private var pager: some View {
@@ -445,6 +536,70 @@ private struct CarFilesCard: View {
       }
     }
     .buttonStyle(PillButtonStyle())
+  }
+}
+
+/// A picture and a few words where a list is still empty.
+struct PictureNote: View {
+  let text: String
+  let symbol: String
+  var body: some View {
+    VStack(spacing: 10) {
+      IconBadge(symbol: symbol, tint: .dAccent, size: 56)
+      Text(text).font(.footnote).foregroundStyle(Color.dMuted).multilineTextAlignment(.center)
+    }
+    .frame(maxWidth: .infinity).padding(.vertical, 18)
+  }
+}
+
+private extension CompanionClient {
+  /// The same file, already on this phone.
+  func saved(_ item: CompanionItem) -> URL? {
+    localItems.first { $0.lastPathComponent == item.name }
+  }
+}
+
+/// One file of the car, large; opened in full once it is on the phone.
+private struct CarFileSheet: View {
+  @Environment(Session.self) private var session
+  let item: CompanionItem
+  let open: (URL) -> Void
+
+  var body: some View {
+    let board = session.companion
+    VStack(spacing: 16) {
+      CarThumbView(item: item, ratio: 16 / 10)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+      Text(item.name).font(.headline).foregroundStyle(Color.dText).lineLimit(2)
+        .truncationMode(.middle).multilineTextAlignment(.center)
+      HStack(spacing: 8) {
+        FactChip(text: Words.bytes(item.size), symbol: "internaldrive.fill", tint: .dBlue)
+        if let date = FileDates.date(in: item.name) {
+          FactChip(
+            text: date.formatted(date: .abbreviated, time: .shortened), symbol: "calendar", tint: .dPurple)
+        }
+      }
+      if let progress = board.progress {
+        RingGauge(value: progress, tint: .dAccent, lineWidth: 8) {
+          Text("\(Int(progress * 100))%").font(.subheadline.weight(.bold)).monospacedDigit()
+        }
+        .frame(width: 84, height: 84).transition(.dMorph)
+      } else if let file = board.saved(item) {
+        Button("Open", systemImage: "eye.fill") { open(file) }
+          .buttonStyle(PillButtonStyle(prominent: true)).transition(.dMorph)
+      } else {
+        Button("Bring to this phone", systemImage: "arrow.down.circle.fill") { board.download(item) }
+          .buttonStyle(PillButtonStyle(prominent: true)).disabled(board.capturing)
+          .transition(.dMorph)
+      }
+    }
+    .padding(22)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    .background(Color.dBackground.ignoresSafeArea())
+    .animation(.dSmooth, value: board.progress == nil)
+    .animation(.dSmooth, value: board.localItems.count)
+    .presentationDetents([.medium, .large])
+    .presentationDragIndicator(.visible)
   }
 }
 
@@ -519,7 +674,7 @@ private struct LibraryCard: View {
     let items = items
     Card("On this phone", systemImage: "iphone") {
       if items.isEmpty {
-        InfoNote(text: "Received files and captures appear here.", symbol: "tray")
+        PictureNote(text: "What the car sends lands here", symbol: "tray.fill")
       } else {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 10)], spacing: 14) {
           ForEach(items, id: \.self) { file in cell(file) }
