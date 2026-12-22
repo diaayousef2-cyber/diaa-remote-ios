@@ -1,15 +1,38 @@
 import Foundation
 
-enum Segment {
+#if canImport(CoreGraphics)
+  import CoreGraphics
+#endif
+
+enum Segment: Equatable {
   case move(CGPoint)
   case line(CGPoint)
   case curve(CGPoint, CGPoint, CGPoint)
   case quad(CGPoint, CGPoint)
   case close
 }
-struct SymbolPath {
+/// An icon ready to draw on a 24 × 24 grid.
+enum Glyph: Equatable {
+  case path(stroke: [Segment], fill: [Segment])
+  case text(String)
+
+  init?(_ icon: Row) {
+    let text = icon.str("text")
+    if !text.isEmpty {
+      self = .text(text)
+      return
+    }
+    let stroke = (try? SymbolPath.parse(icon.str("stroke"))) ?? []
+    let fill = (try? SymbolPath.parse(icon.str("fill"))) ?? []
+    guard !stroke.isEmpty || !fill.isEmpty else { return nil }
+    self = .path(stroke: stroke, fill: fill)
+  }
+}
+
+/// SVG path data as segments.
+enum SymbolPath {
   static func parse(_ text: String) throws -> [Segment] {
-    guard text.utf8.count <= 8000 else { throw WireError.tooLarge }
+    guard text.utf8.count <= 8000 else { throw WireError.tooLong }
     let scan = Scanner(string: text)
     scan.locale = Locale(identifier: "en_US_POSIX")
     scan.charactersToBeSkipped = CharacterSet.whitespacesAndNewlines.union(

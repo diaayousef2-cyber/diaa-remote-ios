@@ -1,42 +1,38 @@
-"""Compile production session and wire logic against in-memory Apple service substitutes."""
-import os,subprocess,pathlib,tempfile
-root=pathlib.Path(__file__).resolve().parents[1]
+"""Compiles the app's core with the tests and runs them, on Windows and macOS."""
+import os, pathlib, random, subprocess, sys, tempfile, zlib
+
+root = pathlib.Path(__file__).resolve().parents[1]
 os.chdir(root)
-out=pathlib.Path("build")
+out = pathlib.Path("build")
 out.mkdir(exist_ok=True)
-def swift(name):return pathlib.Path("App",name+".swift").read_text(encoding="utf8")
-def cut(text,start,end,replace=""):
-    i=text.index(start)
-    return text[:i]+replace+text[text.index(end,i):]
-sources=sorted(str(p) for p in pathlib.Path("App").glob("*.swift"))
-def run(*cmd):subprocess.run(cmd,check=True)
-run("swiftc","-frontend","-parse",*sources)
-session=swift("Session")
-chart=swift("DriveChart")
-chart="import Foundation\nstruct DriveChart {\n"+chart[chart.index("  let rows"):chart.index("  var body")]+"}\n"
-(out/"DriveChart.swift").write_text(chart,encoding="utf8")
-session= "import Foundation\n"+session[session.index("enum Page"):]
-session=cut(session,"let content = UNMutableNotificationContent()","func play(","    }\n")
-if os.sys.platform=="darwin":
-    session="import CryptoKit\n"+session
-else:
-    session=cut(session,"let proof = HMAC","return [\"type\": \"auth\"","let proof=[UInt8](repeating:0,count:32)\n    ")
-session=session.replace("UIDevice.current.name",'"Test iPad"')
-link=swift("Link")
-hexcode=link[link.index("func hex"):link.index("final class Link")]
-# Preserve production callback, framing, backpressure and write paths. Supply only fake TLS setup.
-transport=link[link.index("final class Link"):]
-transport=cut(transport,"  func open(","  func consume(","""
-  var sent=[Row]()
-  static weak var lastOpened: Link?
-  func open(_ endpoint:NWEndpoint,expected:String){pin="test-certificate";network=NWConnection();Self.lastOpened=self}
-""")
-transport=transport.replace("func send(_ row: Row) -> Bool {","func send(_ row: Row) -> Bool { sent.append(row)")
-(out/"Session.swift").write_text(session,encoding="utf8")
-(out/"Fakes.swift").write_text("import Foundation\n"+hexcode+transport+"\n"+pathlib.Path("Tests/Fakes.swift").read_text(encoding="utf8"),encoding="utf8")
-exe=out/("check.exe" if os.name=="nt" else "check")
-companion = swift("CompanionClient").replace("#if canImport(Combine)", "#if false")
-(out/"CompanionClient.swift").write_text(companion,encoding="utf8")
+
+
+def deflate_samples():
+    """Raw deflate of every block kind, as the car's library could write it: plain TAB deflated."""
+    rng = random.Random(7)
+    lines = []
+    for i in range(160):
+        size = rng.choice([0, 1, 5, 80, 300, 2000, 9000, 70000 if i % 40 == 0 else 700])
+        alphabet = rng.choice([2, 12, 60, 256])
+        plain = bytearray(rng.randrange(alphabet) for _ in range(size))
+        while size and len(plain) < size * 2 and rng.random() < 0.6:
+            at = rng.randrange(len(plain))
+            plain += plain[at:at + rng.randrange(3, 400)]
+        packer = zlib.compressobj(rng.randrange(0, 10), zlib.DEFLATED, -15, 8, rng.choice(
+            [zlib.Z_DEFAULT_STRATEGY, zlib.Z_FIXED, zlib.Z_HUFFMAN_ONLY, zlib.Z_RLE]))
+        lines.append(bytes(plain).hex() + "\t" + (packer.compress(bytes(plain)) + packer.flush()).hex())
+    (out / "deflate.txt").write_text("\n".join(lines) + "\n")
+
+
+def run(*command):
+    subprocess.run([str(part) for part in command], check=True)
+
+
+deflate_samples()
+# The interface needs Apple's frameworks: here it is only read for mistakes in its form.
+run("swiftc", "-frontend", "-parse", *sorted(pathlib.Path("App").rglob("*.swift")))
+binary = out / ("check.exe" if os.name == "nt" else "check")
+sources = sorted(pathlib.Path("App/Core").glob("*.swift")) + sorted(pathlib.Path("Tests").glob("*.swift"))
 with tempfile.TemporaryDirectory(prefix="diaa-swift-cache-") as cache:
-    run("swiftc","-module-cache-path",cache,"App/Wire.swift","App/TripRoute.swift","App/Symbol.swift","App/PairingStore.swift","build/DriveChart.swift","build/Session.swift","build/CompanionClient.swift","build/Fakes.swift","Tests/main.swift","-o",str(exe))
-run(str(exe.resolve()))
+    run("swiftc", "-swift-version", "5", "-D", "DEBUG", "-module-cache-path", cache, *sources, "-o", binary)
+sys.exit(subprocess.run([str(binary.resolve())]).returncode)

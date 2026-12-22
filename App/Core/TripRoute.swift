@@ -1,8 +1,6 @@
 import Foundation
-#if canImport(CoreFoundation)
-  import CoreFoundation
-#endif
 
+/// A trip's drawn way: segments of alternating latitude and longitude in millionths of a degree.
 struct TripRoute {
   struct Point: Equatable {
     let latitude: Double
@@ -18,16 +16,14 @@ struct TripRoute {
   let longitudeSpan: Double
 
   init?(_ value: Any?) {
-    guard let rows = value as? [[NSNumber]], (1...Self.maxPoints).contains(rows.count) else {
-      return nil
-    }
+    guard let rows = value as? [Any], (1...Self.maxPoints).contains(rows.count) else { return nil }
     var remaining = Self.maxPoints
     var segments = [[Point]]()
-    for row in rows {
-      guard row.count >= 2, row.count.isMultiple(of: 2), row.count / 2 <= remaining else {
-        return nil
-      }
+    for entry in rows {
+      guard let row = entry as? [Any], row.count >= 2, row.count.isMultiple(of: 2), row.count / 2 <= remaining
+      else { return nil }
       var points = [Point]()
+      points.reserveCapacity(row.count / 2)
       for i in stride(from: 0, to: row.count, by: 2) {
         guard let latitude = Self.coordinate(row[i], limit: 90_000_000),
           let longitude = Self.coordinate(row[i + 1], limit: 180_000_000)
@@ -60,16 +56,8 @@ struct TripRoute {
     longitudeSpan = max(0.005, min(360, (360 - gap) * 1.25))
   }
 
-  private static func coordinate(_ value: NSNumber, limit: Double) -> Double? {
-#if canImport(CoreFoundation)
-    guard CFGetTypeID(value) != CFBooleanGetTypeID() else { return nil }
-#else
-    let type = String(cString: value.objCType)
-    guard type != "c", type != "B" else { return nil }
-#endif
-    let degrees = value.doubleValue
-    guard degrees.isFinite, abs(degrees) <= limit, degrees.rounded(.towardZero) == degrees
-    else { return nil }
-    return degrees / 1_000_000
+  private static func coordinate(_ value: Any, limit: Int) -> Double? {
+    guard type(of: value) != Bool.self, let whole = value as? Int, abs(whole) <= limit else { return nil }
+    return Double(whole) / 1_000_000
   }
 }
