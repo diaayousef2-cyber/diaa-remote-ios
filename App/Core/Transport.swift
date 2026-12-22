@@ -17,6 +17,10 @@ protocol Transport: AnyObject {
   /// A packed message; false when it could not be queued.
   func send(_ packed: Data, _ rank: Rank) -> Bool
   func sendFile(_ request: Int, offset: Int, bytes: Data) -> Bool
+  /// Takes the car's voice on the link's queue.
+  var ear: VoiceEar? { get set }
+  /// From any thread. Voice never waits: what the link cannot take now is lost.
+  func sendVoice(_ stream: Int, _ number: Int, _ piece: [UInt8])
   func close()
 }
 
@@ -49,6 +53,8 @@ protocol BytePort: AnyObject {
   /// `ready` gives the certificate's hash and the address reached.
   func open(ready: @escaping (String, String) -> Void, data: @escaping (Data) -> Void, closed: @escaping (String) -> Void)
   func write(_ bytes: Data)
+  /// Bytes written that the system has not taken yet.
+  var waiting: Int { get }
   func close()
 }
 
@@ -67,8 +73,16 @@ final class StreamLink: Transport {
     }
   }
 
+  var ear: VoiceEar? {
+    didSet {
+      let ear = ear
+      port.queue.async { [weak self] in self?.listener = ear }
+    }
+  }
+
   private let port: BytePort
   // On the port's queue.
+  private var listener: VoiceEar?
   private var framer = Framer()
   private var video: VideoRouter?
   private var ended = false
@@ -104,6 +118,7 @@ final class StreamLink: Transport {
         switch item {
         case .media(let stream, let flags, let data): video?.frame(stream, flags: flags, data)
         case .file(let request, let offset, let bytes): events.append(.file(request: request, offset: offset, bytes: bytes))
+        case .voice(let stream, let number, let piece): listener?.hear(stream, number, piece)
         case .message(let row):
           if row.str("type") == "ping" {
             // Answered here: the car measures the link's delay with it.
@@ -153,9 +168,22 @@ final class StreamLink: Transport {
     return true
   }
 
+  func sendVoice(_ stream: Int, _ number: Int, _ piece: [UInt8]) {
+    port.queue.async { [weak self] in
+      guard let self, self.port.waiting < Self.voiceRoom else { return }
+      let frame = Frame.voice(stream, number, piece)
+      self.traffic.add(sent: frame.count)
+      self.port.write(frame)
+    }
+  }
+
+  /// A quarter of a second of voice.
+  private static let voiceRoom = 2_200
+
   func close() {
     onEvent = nil
     router = nil
+    ear = nil
     port.close()
   }
 }
@@ -285,6 +313,9 @@ final class RadioLink: Transport {
   }
 
   func sendFile(_ request: Int, offset: Int, bytes: Data) -> Bool { false }
+
+  var ear: VoiceEar?
+  func sendVoice(_ stream: Int, _ number: Int, _ piece: [UInt8]) {}
 
   func close() {
     onEvent = nil

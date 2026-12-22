@@ -24,6 +24,7 @@ targets:
         UILaunchScreen: {}
         NSBluetoothAlwaysUsageDescription: Find and control your paired DiaaTool receiver over Bluetooth LE.
         NSLocalNetworkUsageDescription: Connect to DiaaTool for controls, live video, and local file transfers.
+        NSMicrophoneUsageDescription: Talk through your car's speakers while you hold the button. Nothing is recorded.
         NSPhotoLibraryAddUsageDescription: Save selected car photos and recordings to your Photos library.
         NSBonjourServices: ["_diaatool._tcp"]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]

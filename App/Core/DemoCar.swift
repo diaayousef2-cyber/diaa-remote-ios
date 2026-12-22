@@ -68,7 +68,7 @@
       }
       return Services(
         timers: timers, storage: storage, wifi: DemoWifi(self, on: wifi), radio: DemoRadio(self, on: radio), deviceName: "Demo",
-        sign: { "\($0.count):\($1)" }, preference: { Pref.defaults[$0] as? Bool ?? false }, notify: { _, _ in })
+        sign: { "\($0.count):\($1)" }, preference: { Pref.defaults[$0] as? Bool ?? false }, notify: { _, _ in }, voice: { DemoVoice() })
     }
 
     // MARK: links
@@ -79,6 +79,9 @@
       let nonce = UUID().uuidString
       var write: (Row, Bool) -> Void
       var end: (String) -> Void
+      /// Whole frames, where the link carries voice.
+      var raw: ((Data) -> Void)?
+      var listening = false
       var paired = false
       var hash = [String: String]()
       var shown = [String: Set<Int>]()
@@ -112,6 +115,15 @@
       guard !peer.gone, !peer.signals.isEmpty else { return peer.following = false }
       peer.write(DemoData.signalValues(peer.signals, step: step), false)
       later(1) { [weak self] in self?.follow(peer, step + 1) }
+    }
+
+    /// Murmuring in the cabin.
+    private func murmur(_ peer: Peer, _ number: Int, _ encoder: VoiceEncoder) {
+      guard !peer.gone, peer.listening, let raw = peer.raw else { return }
+      var encoder = encoder
+      raw(Frame.voice(9, number, encoder.encode(DemoVoice.speech(number)[...])))
+      let next = encoder
+      later(0.02) { [weak self] in self?.murmur(peer, number + 1, next) }
     }
 
     private func scan(_ peer: Peer) {
@@ -175,6 +187,15 @@
           peer.following = true
           follow(peer, 0)
         }
+      case "talk.start": later(Self.arguments.contains("-slow") ? 6 : pace * 4) { answer("result", ["stream": 8]) }
+      case "talk.set", "talk.stop": answer("result", ["ok": true])
+      case "listen.start":
+        answer("result", ["stream": 9])
+        peer.listening = true
+        murmur(peer, 0, VoiceEncoder())
+      case "listen.stop":
+        peer.listening = false
+        answer("result", ["ok": true])
       case "health.scan", "health.cancel":
         peer.what = row.str("what")
         peer.scan = type == "health.scan" ? 0 : -1
@@ -203,7 +224,7 @@
     private func welcome(_ peer: Peer, _ request: Any?) {
       peer.paired = true
       var allows = ["controls", "status", "screen", "charging", "restart", "clipboard", "textFiles", "overview", "weather", "features"]
-      if peer.transport == "wifi" { allows += ["cameras", "trips", "logs", "automations", "files", "themes", "health", "signals", "sounds", "seats", "backup"] }
+      if peer.transport == "wifi" { allows += ["cameras", "trips", "logs", "automations", "files", "themes", "health", "signals", "sounds", "seats", "backup", "talk", "listen"] }
       var row: Row = [
         "type": "welcome", "device": ["id": device, "name": "Demo", "platform": "ios"] as Row, "allows": allows, "automations": true,
         "video": peer.transport == "wifi", "display": ["width": 1920, "height": 1080, "rotation": 0] as Row,
@@ -521,10 +542,13 @@
           self?.close()
           self?.queue.async { closed(reason) }
         })
+      peer.raw = { [queue] frame in queue.async { data(frame) } }
       self.peer = peer
       queue.async { ready(DemoCar.pin, DemoCar.address) }
       car.queue.async { [car] in car.join(peer) }
     }
+
+    let waiting = 0
 
     func write(_ bytes: Data) {
       car.queue.async { [self] in
@@ -536,6 +560,43 @@
     func close() {
       guard let peer else { return }
       car.queue.async { [car] in car.leave(peer) }
+    }
+  }
+
+  /// Somebody who talks and somebody who listens, without a microphone or a speaker.
+  final class DemoVoice: VoiceAudio {
+    let mayRecord: Bool? = true
+    var volume = 1.0
+    var stopped: ((String) -> Void)?
+    private let queue = DispatchQueue(label: "com.diaa.remote.demo.voice")
+    private var timer: DispatchSourceTimer?
+
+    /// 20 ms that swell and fade like words.
+    static func speech(_ number: Int) -> [Int16] {
+      let swell = 0.5 + 0.5 * sin(Double(number) / 7) * cos(Double(number) / 23)
+      return (0..<VoicePiece.samples).map { i in
+        let t = Double(number * VoicePiece.samples + i) / Double(VoicePiece.rate)
+        return Int16((sin(t * 2 * .pi * 170) + 0.5 * sin(t * 2 * .pi * 430)) * 7000 * swell)
+      }
+    }
+
+    func ask(_ answer: @escaping (Bool) -> Void) { answer(true) }
+
+    func run(microphone: (([Int16]) -> Void)?, speaker: ((UnsafeMutableBufferPointer<Float>) -> Void)?) {
+      timer?.cancel()
+      timer = nil
+      guard microphone != nil || speaker != nil else { return }
+      let timer = DispatchSource.makeTimerSource(queue: queue)
+      var number = 0
+      timer.schedule(deadline: .now(), repeating: .milliseconds(20))
+      timer.setEventHandler {
+        number += 1
+        microphone?(Self.speech(number))
+        var out = [Float](repeating: 0, count: VoicePiece.samples)
+        out.withUnsafeMutableBufferPointer { speaker?($0) }
+      }
+      timer.resume()
+      self.timer = timer
     }
   }
 

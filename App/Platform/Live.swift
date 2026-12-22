@@ -23,7 +23,8 @@ extension Session {
             .map { String(format: "%02x", $0) }.joined()
         },
         preference: { UserDefaults.standard.bool(forKey: $0) },
-        notify: Notices.show))
+        notify: Notices.show,
+        voice: { PhoneVoice() }))
     session.companion.writeClipboard = { text in
       // Only for this device: the car's clipboard has no business on the owner's other ones.
       UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: text]], options: [.localOnly: true])

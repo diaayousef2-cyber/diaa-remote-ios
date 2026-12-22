@@ -45,8 +45,8 @@ detail-speed|dark|status|detail:speed|drive
 detail-tyres|light|status|detail:tyres|
 connection|light||connection|
 scene-editor|dark|scenes|editor|
-trip|dark|trips|trip:9|wait4
-trip-light|light|trips|trip:9|wait4
+trip|dark|trips|trip:400|wait4
+trip-light|light|trips|trip:400|wait4
 rule|dark|automations|rule:9|wait4
 weather-dark|dark|weather||
 weather-light|light|weather||
@@ -78,7 +78,7 @@ seats-bottom|light|seats|bottom|
 more-bottom|dark|more|bottom|
 charging-middle|light|charging|middle|
 trips-middle|light|trips|middle|
-trip-bottom|dark|trips|trip:9+bottom|wait4
+trip-bottom|dark|trips|trip:400+bottom|wait4
 # Before anything was ever done with it.
 empty-trips|dark|trips||empty
 empty-automations|light|automations||empty

@@ -13,6 +13,7 @@
 <key>LSRequiresIPhoneOS</key><true/>
 <key>NSBluetoothAlwaysUsageDescription</key><string>Find and control your paired DiaaTool receiver over Bluetooth LE.</string>
 <key>NSLocalNetworkUsageDescription</key><string>Connect to DiaaTool for controls, live video, and local file transfers.</string>
+<key>NSMicrophoneUsageDescription</key><string>Talk through your car's speakers while you hold the button. Nothing is recorded.</string>
 <key>NSPhotoLibraryAddUsageDescription</key><string>Save selected car photos and recordings to your Photos library.</string>
 <key>NSBonjourServices</key><array><string>_diaatool._tcp</string></array>
 <key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>

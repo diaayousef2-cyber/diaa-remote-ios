@@ -13,6 +13,7 @@ import Observation
   let scenes = SceneStore()
   let signals = SignalModel()
   let health = HealthModel()
+  let voice = VoiceModel()
 
   private(set) var connection = Connection.offline
   private(set) var car: Car?
@@ -105,6 +106,7 @@ import Observation
     scenes.attach(self)
     signals.attach(self)
     health.attach(self)
+    voice.attach(self)
     commands.attach(self)
     services.wifi.onPath = { [weak self] in self?.pathChanged($0) }
     services.wifi.onServices = { [weak self] in self?.heard($0) }
@@ -551,9 +553,11 @@ import Observation
       charge.end()
       signals.end()
       health.end()
+      voice.end()
       leave(previous)
     }
     next.transport.router = next.video ? video.router : nil
+    next.transport.ear = next.kind == .wifi ? voice.ear : nil
     services.wifi.watch(next.kind == .bluetooth)
     pathWas = services.wifi.path
     verifyRestart(car, welcome)
@@ -573,6 +577,7 @@ import Observation
   private func leave(_ old: Line) {
     old.event = nil
     old.transport.router = nil
+    old.transport.ear = nil
     let gone: () -> Void = { [weak self, weak old] in
       guard let self, let old else { return }
       self.leaving.removeAll { $0 === old }
@@ -655,6 +660,7 @@ import Observation
     companion.end()
     signals.end()
     health.end()
+    voice.end()
     if !allowed.isEmpty { allowed = [] }
     if canStream { canStream = false }
     if roundTrip != nil { roundTrip = nil }
@@ -736,6 +742,9 @@ import Observation
     line.sendFile(offset: offset, bytes: bytes, within: 30, answer)
   }
 
+  /// Where voice goes: only ever Wi-Fi.
+  var voiceLink: Transport? { line?.kind == .wifi ? line?.transport : nil }
+
   private func refusal(_ type: String) -> RemoteError? {
     let family = String(type.prefix { $0 != "." })
     let needed: String
@@ -753,6 +762,7 @@ import Observation
     case "stream": return canStream ? nil : unavailable
     case "clipboard": needed = type.hasPrefix("clipboard.file") ? "textFiles" : "clipboard"
     case "files", "capture": needed = "files"
+    case "talk", "listen": return type.hasSuffix(".stop") || allowed.contains(family) ? nil : unavailable
     case "trips", "logs", "automations", "restart", "weather", "health", "signals", "backup": needed = family
     default: return nil
     }
@@ -787,6 +797,12 @@ import Observation
     case "charge": charge.read(row)
     case "signals.values": signals.read(row)
     case "health.progress", "health.done": health.event(row)
+    case "talk.ended", "listen.ended": voice.event(row)
+    case "allows.changed":
+      let now = Set(row.texts("allows"))
+      guard now != allowed else { return }
+      allowed = now
+      voice.allowedChanged()
     case "links.changed":
       guard var car else { return }
       learn(row.obj("links"), &car)

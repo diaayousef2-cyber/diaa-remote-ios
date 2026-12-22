@@ -114,7 +114,7 @@ final class FakeLink: Transport {
       guard let self else { return }
       self.welcomed = true
       var allows = ["controls", "status", "screen", "charging", "restart", "clipboard", "textFiles"]
-      if self.kind == .wifi { allows += ["cameras", "trips", "logs", "automations", "files", "weather", "health", "signals", "backup"] }
+      if self.kind == .wifi { allows += ["cameras", "trips", "logs", "automations", "files", "weather", "health", "signals", "backup", "talk", "listen"] }
       var row: Row = ["type": "welcome", "allows": allows, "video": self.kind == .wifi, "links": self.world.links, "process": self.world.process, "boot": 1]
       if let id { row["re"] = id }
       self.say(row)
@@ -127,6 +127,10 @@ final class FakeLink: Transport {
     return true
   }
 
+  var ear: VoiceEar?
+  private(set) var voice = [(stream: Int, number: Int, piece: [UInt8])]()
+  func sendVoice(_ stream: Int, _ number: Int, _ piece: [UInt8]) { voice.append((stream, number, piece)) }
+
   func close() {
     closed = true
     onEvent = nil
@@ -136,6 +140,21 @@ final class FakeLink: Transport {
 
   func all(_ type: String) -> [Row] { sent.filter { $0.str("type") == type } }
   func last(_ type: String) -> Row { all(type).last ?? [:] }
+}
+
+/// A microphone and a speaker that only do what a test does with them.
+final class FakeSound: VoiceAudio {
+  var mayRecord: Bool? = true
+  var asked: ((Bool) -> Void)?
+  var volume = 0.0
+  var stopped: ((String) -> Void)?
+  private(set) var microphone: (([Int16]) -> Void)?
+  private(set) var speaker: ((UnsafeMutableBufferPointer<Float>) -> Void)?
+  func ask(_ answer: @escaping (Bool) -> Void) { asked = answer }
+  func run(microphone: (([Int16]) -> Void)?, speaker: ((UnsafeMutableBufferPointer<Float>) -> Void)?) {
+    self.microphone = microphone
+    self.speaker = speaker
+  }
 }
 
 /// The phone, its networks and a car, all pretended.
@@ -169,7 +188,8 @@ final class World: WifiService, RadioService {
   lazy var services = Services(
       timers: timers, storage: storage, wifi: self, radio: self, deviceName: "Phone", sign: { "\($0)|\($1)" },
       preference: { [unowned self] in $0 == Pref.alerts ? self.alerts : Pref.defaults[$0] as? Bool ?? false },
-      notify: { [unowned self] in self.notices.append("\($0): \($1)") })
+      notify: { [unowned self] in self.notices.append("\($0): \($1)") }, voice: { [unowned self] in self.sound })
+  let sound = FakeSound()
 
   func watch(_ on: Bool) { watching = on }
   func browse(_ on: Bool, for owner: String) { if browsers.set(on, owner), on, !announced.isEmpty { onServices?(announced) } }

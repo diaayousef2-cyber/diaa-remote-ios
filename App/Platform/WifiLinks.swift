@@ -202,8 +202,13 @@ private final class TlsPort: BytePort {
     }
   }
 
+  private(set) var waiting = 0
+
   func write(_ bytes: Data) {
-    connection?.send(content: bytes, completion: .contentProcessed { [weak self] error in
+    guard let connection else { return }
+    waiting += bytes.count
+    connection.send(content: bytes, completion: .contentProcessed { [weak self] error in
+      self?.waiting -= bytes.count
       if let error { self?.finish(Self.words(error)) }
     })
   }

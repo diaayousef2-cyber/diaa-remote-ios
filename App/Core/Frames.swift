@@ -39,6 +39,16 @@ enum Frame {
     return out
   }
 
+  static func voice(_ stream: Int, _ number: Int, _ piece: [UInt8]) -> Data {
+    var out = Data(capacity: piece.count + 9)
+    append(UInt32(piece.count + 5), to: &out)
+    out.append(4)
+    append(UInt16(truncatingIfNeeded: stream), to: &out)
+    append(UInt16(truncatingIfNeeded: number), to: &out)
+    out.append(contentsOf: piece)
+    return out
+  }
+
   private static func append<T: FixedWidthInteger>(_ value: T, to out: inout Data) {
     withUnsafeBytes(of: value.bigEndian) { out.append(contentsOf: $0) }
   }
@@ -51,6 +61,7 @@ struct Framer {
     case message(Row)
     case media(stream: Int, flags: Int, data: Data)
     case file(request: Int, offset: Int, bytes: Data)
+    case voice(stream: Int, number: Int, piece: [UInt8])
   }
 
   private var head = [UInt8]()
@@ -90,6 +101,8 @@ struct Framer {
     case 1, 5: allowed = 2...(Frame.maxMessage + 1)
     case 2: allowed = 14...Frame.maxMedia
     case 3: allowed = 14...(13 + Frame.chunk)
+    // A piece of another size is dropped where it is heard, not the link.
+    case 4: allowed = 5...4096
     default: throw WireError.invalid
     }
     guard allowed.contains(size) else { throw WireError.invalid }
@@ -111,6 +124,7 @@ struct Framer {
       guard (1...Int(Int32.max)).contains(request), offset <= UInt64(Frame.maxFile - (body.count - 12))
       else { throw WireError.invalid }
       return .file(request: request, offset: Int(offset), bytes: body[(start + 12)...])
+    case 4: return .voice(stream: Int(number(0, 2)), number: Int(number(2, 2)), piece: [UInt8](body[(start + 4)...]))
     default:
       let row = kind == 1
         ? try Pack.decode(body) : try body.withUnsafeBytes { try Inflate.message($0, limit: Frame.maxMessage) }

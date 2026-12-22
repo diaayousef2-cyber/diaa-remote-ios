@@ -177,6 +177,7 @@ func wireTests() {
       try! framer.read(stream[at..<(at + count)]) { item in
         switch item {
         case .message(let row): seen.append(row.str("type"))
+        case .voice(let id, let number, let piece): seen.append("voice \(id) \(number) \(piece.count)")
         case .media(let id, let flags, let data): seen.append("video \(id) \(flags) \([UInt8](data))")
         case .file(let request, let offset, let bytes): seen.append("file \(request) \(offset) \([UInt8](bytes))")
         }

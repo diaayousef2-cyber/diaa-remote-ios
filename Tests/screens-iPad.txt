@@ -21,7 +21,7 @@ busy-home|light|||busy
 themes-dark|dark|themes||
 weather-light|light|weather||
 seats-dark|dark|seats||
-trip|dark|trips|trip:9|wait4
+trip|dark|trips|trip:400|wait4
 rule|light|automations|rule:9|wait4
 sounds-dark|dark|sounds||
 signals-light|light|signals|follow|wait4

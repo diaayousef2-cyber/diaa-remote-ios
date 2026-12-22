@@ -127,4 +127,6 @@ struct Services {
   var preference: (String) -> Bool
   /// A system notice: title, text.
   var notify: (String, String) -> Void
+  /// The microphone and the speaker, made when somebody first talks or listens.
+  var voice: () -> VoiceAudio? = { nil }
 }

@@ -130,9 +130,13 @@ private struct SceneRow: View {
           SceneButton(scene: scene)
           VStack(alignment: .leading, spacing: 3) {
             Text(scene.name).font(.headline).foregroundStyle(Color.dText)
-            Text(running ? progress(store.progress) : summary)
-              .font(.footnote).foregroundStyle(Color.dMuted).lineLimit(1)
-              .contentTransition(.opacity)
+            if running || scene.steps.isEmpty {
+              Text(running ? progress(store.progress) : "No steps yet")
+                .font(.footnote).foregroundStyle(Color.dMuted).lineLimit(1)
+                .contentTransition(.numericText()).frame(minHeight: 26)
+            } else {
+              steps
+            }
           }
           Spacer(minLength: 0)
         }
@@ -140,6 +144,7 @@ private struct SceneRow: View {
       }
       .buttonStyle(PressableStyle())
       .accessibilityLabel("Run " + scene.name)
+      .accessibilityValue(scene.steps.map(\.name).joined(separator: ", "))
       Button(action: edit) {
         Image(systemName: "slider.horizontal.3").foregroundStyle(Color.dMuted)
           .frame(width: 40, height: 44).contentShape(Rectangle())
@@ -152,8 +157,26 @@ private struct SceneRow: View {
     .animation(.dSmooth, value: running)
   }
 
-  private var summary: String {
-    scene.steps.isEmpty ? "No steps yet" : scene.steps.map(\.name).joined(separator: "  ·  ")
+  /// What it sets, as the car's own icons, with the value where there is one.
+  private var steps: some View {
+    HStack(spacing: 5) {
+      ForEach(scene.steps.prefix(5)) { step in
+        let item: PanelItem? = session.controls.item(for: step)
+        let state: ItemState? = step.state.flatMap { i in item.flatMap { $0.states.indices.contains(i) ? $0.states[i] : nil } }
+        HStack(spacing: 4) {
+          GlyphView(panel: session.controls, key: state?.icon ?? item?.icon ?? "", tint: item == nil ? .dMuted : .item(scene.color), size: 15)
+          if let item, let value = step.value {
+            Text(item.text(for: value)).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Color.dText)
+          }
+        }
+        .padding(.horizontal, 6).frame(height: 26)
+        .background(Capsule().fill(Color.item(scene.color).opacity(0.14)))
+      }
+      if scene.steps.count > 5 {
+        Text("+\(scene.steps.count - 5)").font(.caption.weight(.semibold)).foregroundStyle(Color.dMuted)
+      }
+    }
+    .lineLimit(1)
   }
 
   private func progress(_ at: Int) -> String {

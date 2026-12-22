@@ -664,6 +664,7 @@ private struct CarFileSheet: View {
       if let progress = board.progress {
         RingGauge(value: progress, tint: .dAccent, lineWidth: 8) {
           Text("\(Int(progress * 100))%").font(.subheadline.weight(.bold)).monospacedDigit()
+            .contentTransition(.numericText())
         }
         .frame(width: 84, height: 84).transition(.dMorph)
       } else if let file = board.saved(item) {

@@ -70,7 +70,7 @@ struct StatusPage: View {
     .id(section.id)
     if open && width > 0 {
       ForEach(StatusRow.pack(section, columns: columns)) { row in
-        StatusRowView(row: row, columns: columns, width: width, panel: panel, zoom: zoom) { detail = $0 }
+        StatusRowView(row: row, width: width, panel: panel, zoom: zoom) { detail = $0 }
           .onAppear { note(section.id, true) }
           .onDisappear { note(section.id, false) }
       }
@@ -129,7 +129,6 @@ struct StatusRow: Identifiable {
 
 private struct StatusRowView: View {
   let row: StatusRow
-  let columns: Int
   let width: CGFloat
   let panel: Panel
   let zoom: Namespace.ID
@@ -139,10 +138,8 @@ private struct StatusRowView: View {
 
   var body: some View {
     let used: Int = row.items.reduce(0) { $0 + StatusRow.span($1) }
-    // The last row stretches when it holds only pictures; plain readings keep their width.
-    let stretch: Bool = row.items.contains { !$0.art.isEmpty }
-    let units: Int = stretch ? used : columns
-    let unit: CGFloat = (width - Self.gap * CGFloat(units - 1)) / CGFloat(max(1, units))
+    // A row that is not full shares its width, as every grid of tiles here does.
+    let unit: CGFloat = (width - Self.gap * CGFloat(used - 1)) / CGFloat(max(1, used))
     let height: CGFloat = row.items.map { StatusTile.height($0) }.max() ?? 80
     HStack(spacing: Self.gap) {
       ForEach(row.items) { item in
