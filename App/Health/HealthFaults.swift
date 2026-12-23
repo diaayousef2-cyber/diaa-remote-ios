@@ -145,7 +145,7 @@ private struct FaultGroups: View {
   var body: some View {
     if report.state == .ok {
       VStack(spacing: 14) {
-        if report.codes(.active).isEmpty && (report.counts?.active ?? 0) == 0 && report.units?.notAsked == 0 {
+        if !report.codes.contains(where: { $0.state == .active }) && (report.counts?.active ?? 0) == 0 && report.units?.notAsked == 0 {
           Banner(
             text: fresh ? "No unit reports a fault now" : past ? "No unit reported a fault then" : "No unit reported a fault at the last read", symbol: "checkmark.seal.fill", tint: .dSuccess)
         }
@@ -244,7 +244,7 @@ private struct StoryCard: View {
       if !story.advice.isEmpty { NextStep(text: story.advice) }
       if !codes.isEmpty {
         HealthFold(codes.count == 1 ? "Show the code" : "Show the \(codes.count) codes", open: Self.unfolded) {
-          FaultRows(codes: codes, quiet: true, open: open)
+          FaultRows(codes: codes, quiet: true, states: true, open: open)
         }
       }
     }
@@ -280,6 +280,9 @@ struct FaultRows: View {
   let codes: [FaultCode]
   /// Among codes that ask for nothing: only what changed is said.
   var quiet = false
+  /// Codes of different states together: each says its own.
+  var states = false
+  var fresh = true
   let open: (FaultCode) -> Void
 
   var body: some View {
@@ -291,11 +294,17 @@ struct FaultRows: View {
     }
   }
 
+  private func detail(_ code: FaultCode) -> String {
+    let first: String = code.unit + " · " + code.code + (states ? " · " + code.state.word(fresh: fresh).lowercased() : "")
+    guard !quiet, code.trend != .new, let history = code.history else { return first }
+    return first + "\n" + history
+  }
+
   private func row(_ code: FaultCode) -> some View {
     VStack(alignment: .leading, spacing: 0) {
       HealthRow(
         symbol: code.contact ? "point.3.connected.trianglepath.dotted" : code.state.symbol, tint: code.state.tint, title: code.title,
-        detail: code.unit + " · " + code.code + (quiet || code.trend == .new ? "" : code.history.map { "\n" + $0 } ?? ""))
+        detail: detail(code))
       if code.trend.badge != nil || code.lamp {
         FlowLayout(spacing: 6) {
           TrendTag(trend: code.trend)

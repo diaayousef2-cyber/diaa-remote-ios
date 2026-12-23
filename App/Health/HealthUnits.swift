@@ -218,7 +218,7 @@ private struct UnitSheet: View {
         if !unit.named { InfoNote(text: "It does not say what it is, and DiaaTool does not guess. You can name it on the car.") }
         if !codes.isEmpty {
           Card("Its codes", systemImage: "exclamationmark.magnifyingglass", tint: .dDanger) {
-            FaultRows(codes: codes) { code = $0 }
+            FaultRows(codes: codes, states: true, fresh: health.isFresh(health.faults.report.fresh, .faults)) { code = $0 }
           }
         }
         Card {
