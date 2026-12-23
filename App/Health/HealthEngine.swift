@@ -288,7 +288,7 @@ private struct MotorAge: View {
     let health = session.health
     let live: Bool = beating && session.online && !health.job.asleep && health.current.contains(.engine)
     Group {
-      if live { LiveMark() } else { ReadAge(date: health.engine.motorAt, words: "From") }
+      if live { LiveMark() } else { ReadAge(date: health.engine.motorAt, words: "From the car") }
     }
     .animation(.dSmooth, value: live)
     .task(id: health.engine.motorHeard) {

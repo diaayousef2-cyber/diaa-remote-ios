@@ -110,6 +110,15 @@ private struct FaultSummary: View {
   }
 }
 
+/// Whether a picture asks for a fold to be open.
+@MainActor private func unfolded(_ what: String) -> Bool {
+  #if DEBUG
+    return Demo.show.contains(what)
+  #else
+    return false
+  #endif
+}
+
 extension FaultCode {
   /// How it stands to the earlier reads, when they say so.
   var history: String? {
@@ -144,7 +153,8 @@ private struct FaultGroups: View {
 
   var body: some View {
     if report.state == .ok {
-      VStack(spacing: 14) {
+      // Cards of their own: wide pages lay them out in two columns.
+      Group {
         if !report.codes.contains(where: { $0.state == .active }) && (report.counts?.active ?? 0) == 0 && report.units?.notAsked == 0 {
           Banner(
             text: fresh ? "No unit reports a fault now" : past ? "No unit reported a fault then" : "No unit reported a fault at the last read", symbol: "checkmark.seal.fill", tint: .dSuccess)
@@ -192,7 +202,7 @@ private struct FaultGroups: View {
     if !codes.isEmpty {
       let one: Bool = codes.count == 1
       Card {
-        HealthFold(Health.count(codes.count, "code", "codes") + " not seen again") {
+        HealthFold(Health.count(codes.count, "code", "codes") + " not seen again", open: unfolded("+gone")) {
           InfoNote(
             text: one
               ? "An earlier read had it. " + (past ? "The same unit did not report it then." : "The same unit no longer reports it.")
@@ -240,24 +250,33 @@ private struct StoryCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
       }
-      if !story.cause.isEmpty { Text(story.cause).font(.subheadline).foregroundStyle(Color.dText) }
-      if !story.advice.isEmpty { NextStep(text: story.advice) }
+      if !story.cause.isEmpty { Said(label: "Likely cause", text: story.cause) }
+      if !story.advice.isEmpty { Said(label: "Next step", text: story.advice) }
       if !codes.isEmpty {
-        HealthFold(codes.count == 1 ? "Show the code" : "Show the \(codes.count) codes", open: Self.unfolded) {
+        HealthFold(codes.count == 1 ? "Show the code" : "Show the \(codes.count) codes", open: unfolded("+story")) {
           FaultRows(codes: codes, quiet: true, states: true, open: open)
         }
       }
     }
   }
-
-  #if DEBUG
-    private static var unfolded: Bool { Demo.show.contains("+story") }
-  #else
-    private static let unfolded = false
-  #endif
 }
 
-/// What to do about a code or a story, beside its light bulb.
+/// A sentence under a small word for what it is.
+private struct Said: View {
+  let label: String
+  let text: String
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 3) {
+      Text(label).font(.footnote.weight(.semibold)).foregroundStyle(Color.dMuted)
+      Text(text).font(.subheadline).foregroundStyle(Color.dText)
+    }
+    .fixedSize(horizontal: false, vertical: true)
+    .accessibilityElement(children: .combine)
+  }
+}
+
+/// What to do about a code, beside its light bulb.
 private struct NextStep: View {
   let text: String
 
@@ -296,8 +315,10 @@ struct FaultRows: View {
 
   private func detail(_ code: FaultCode) -> String {
     let first: String = code.unit + " · " + code.code + (states ? " · " + code.state.word(fresh: fresh).lowercased() : "")
-    guard !quiet, code.trend != .new, let history = code.history else { return first }
-    return first + "\n" + history
+    // What the badge says already is not said again.
+    guard !quiet else { return first }
+    if code.trend == .back, let before = code.before { return first + "\nLast seen " + FaultCode.day(before) }
+    return code.trend == .still ? first + (code.history.map { "\n" + $0 } ?? "") : first
   }
 
   private func row(_ code: FaultCode) -> some View {
@@ -434,7 +455,7 @@ struct FaultSheet: View {
       VStack(alignment: .leading, spacing: 16) {
         head(code, fresh)
         if !code.meaning.isEmpty { Text(code.meaning).font(.body).foregroundStyle(Color.dText) }
-        if let cause = code.cause { likely(cause) }
+        if let cause = code.cause { Said(label: "Likely cause", text: cause) }
         if !code.advice.isEmpty { NextStep(text: code.advice) }
         if current && health.whole { MomentCard(code: code) }
         facts(code)
@@ -461,14 +482,6 @@ struct FaultSheet: View {
         }
       }
     }
-  }
-
-  private func likely(_ cause: String) -> some View {
-    VStack(alignment: .leading, spacing: 3) {
-      Text("Likely cause").font(.footnote.weight(.semibold)).foregroundStyle(Color.dMuted)
-      Text(cause).font(.subheadline).foregroundStyle(Color.dText)
-    }
-    .accessibilityElement(children: .combine)
   }
 
   private func facts(_ code: FaultCode) -> some View {

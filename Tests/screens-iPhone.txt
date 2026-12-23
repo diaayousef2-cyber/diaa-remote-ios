@@ -130,6 +130,7 @@ health-faults-dark|dark|health|health:faults|
 health-faults-bottom|dark|health|health:faults+bottom|
 health-faults-story|dark|health|health:faults+story+middle|
 health-faults-story-light|light|health|health:faults+down45|
+health-faults-gone|light|health|health:faults+gone+bottom|
 health-faults-fine|dark|health|health:faults|fine
 health-faults-code|light|health|health:faults+code|wait3
 health-faults-code-dark|dark|health|health:faults+raw|wait3

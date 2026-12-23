@@ -60,6 +60,10 @@
           let data = Self.moved(row.obj("data"), shift) as? Row ?? [:]
           if scene > 2 { sections[row.str("section")] = data }
         }
+        if scene == 2, var answer = sections["overview"]?.obj("verdict") {
+          answer["detail"] = "Its control units are read on the car's own screen or over Wi-Fi."
+          sections["overview"]?["verdict"] = answer
+        }
         for key in ["silent", "reads", "stories", "gone"] { sections["faults"]?[key] = nil }
       }
       if arguments.contains("-reading") {
