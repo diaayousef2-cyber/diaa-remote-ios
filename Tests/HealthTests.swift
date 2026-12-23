@@ -76,7 +76,7 @@ private func vectors(_ steps: [Step]) {
       check(health.battery.cells == nil && health.battery.pack.soc == nil && health.units.readAt == nil)
       equal(health.units.units.count, 34)
       equal(health.engine.gauges.count, 6)
-      check(health.engine.values.isEmpty && health.engine.motor.raw.allSatisfy { $0.value == nil })
+      check(health.engine.values.isEmpty && health.engine.motor == HealthEngine.Motor() && health.engine.motorHeard == nil)
       equal(health.consumption.curves.map(\.state), [.unread, .unread, .unread])
     case 1:
       equal(health.battery.stream.have, 7)
@@ -90,14 +90,22 @@ private func vectors(_ steps: [Step]) {
       equal(health.overview.issues.first?.fault, health.faults.report.codes.first?.id)
       equal(health.overview.issues.count, 6)
       equal(health.faults.report.counts, .init(active: 1, pending: 1, stored: 5, history: 13))
-      equal(FaultState.allCases.reduce(0) { $0 + health.faults.report.codes($1).count }, 20)
-      equal(health.faults.reads.count, 2)
+      told(health.faults.report)
+      equal(health.faults.reads.count, 3)
       equal(health.battery.cells?.mv.count, 106)
       check(health.battery.cells?.mv.contains(nil) == true)
       equal(health.battery.controller.modules.count, 8)
       equal(health.tyres.tyres.wheel("rear_right")?.level, .bad)
       equal(health.tyres.sensors.rows.map(\.heard), [true, true, true, false])
-      check(!health.engine.motor.confirmed)
+      let motor = health.engine.motor
+      equal([motor.motor, motor.inverter, motor.bus], [15, 13, 352])
+      equal(motor.insulation?.level, .good)
+      check(motor.note != nil && motor.insulation?.note.isEmpty == false && motor.raw.count == 3 && motor.raw.allSatisfy { $0.value != "—" && !$0.warn })
+      check(health.engine.motorHeard != nil)
+      equal(health.battery.controller.lines.count, 8)
+      check(health.battery.controller.note != nil)
+      equal(health.units.units.first { $0.id == "783" }?.name, "Vehicle control (probably)")
+      check(health.units.units.allSatisfy { !$0.name.hasSuffix("(probably)") || $0.named && $0.note != nil })
       equal(health.engine.results?.tests.last?.state, .notRun)
       equal(health.engine.results?.tests.last?.mark, nil)
       equal(health.service.service.warnings, 1)
@@ -122,6 +130,30 @@ private func vectors(_ steps: [Step]) {
   check(health.tyres.tyresAt == nil && health.tyres.tyres.wheels.count == 4)
 }
 
+/// New, still there, back, gone, and what a story tells once.
+private func told(_ report: FaultReport) {
+  let every = FaultState.allCases.flatMap { report.alone($0) } + report.stories.flatMap { report.codes(of: $0) }
+  equal(Set(every.map(\.id)), Set(report.codes.map(\.id)))
+  equal(every.count, 20)
+  equal(report.stories.map(\.id), ["contact", "mobile"])
+  equal(report.stories.map(\.codes), [15, 2])
+  for story in report.stories {
+    let codes = report.codes(of: story)
+    equal(codes.count, story.codes)
+    equal(codes.map(\.state).max(), story.state)
+    check(!story.cause.isEmpty && !story.advice.isEmpty && codes.allSatisfy { !$0.lamp && [.stored, .history].contains($0.state) })
+  }
+  equal(report.alone(.active).count + report.alone(.pending).count + report.alone(.stored).count, 3)
+  for code in report.codes {
+    check(code.since != nil && code.cause != nil && !code.advice.isEmpty)
+    equal(code.before != nil, code.trend == .back)
+    if let before = code.before, let since = code.since { check(before < since) }
+  }
+  equal(Set(report.codes.map(\.trend)), [.new, .still, .back])
+  equal(report.gone.count, 1)
+  check(report.gone[0].lastAt != nil && !report.gone[0].erased && !report.codes.contains { $0.id == report.gone[0].id })
+}
+
 private func moments(_ rows: [Row]) {
   let made = rows.map(FaultMoment.init)
   equal(made.map(\.kind), [.moment, .raw, .refused])
@@ -143,6 +175,11 @@ private func radio(_ rows: [Row]) {
   equal(health.overview.issues.count, 6)
   equal(health.faults.report.left, 13)
   check(health.faults.reads.isEmpty && health.faults.report.silent.isEmpty && health.faults.report.codes.allSatisfy { $0.failure == nil && $0.moment == "unread" })
+  // Of what stands beside the earlier reads only how it stands: nothing half known.
+  let report = health.faults.report
+  check(report.stories.isEmpty && report.gone.isEmpty && report.codes.allSatisfy { $0.since == nil && $0.before == nil && $0.cause == nil && $0.story == nil })
+  equal(report.codes.map(\.trend), [.back, .back, .still, .still, .new, .back, .back])
+  equal(FaultState.allCases.reduce(0) { $0 + report.alone($1).count }, report.codes.count)
   check(!health.ready && !health.mayFollow)
   health.read(.all)
   health.follow(true)
@@ -311,6 +348,13 @@ private func reading() {
   let code = FaultCode(["module": "7E0", "code": "P0460-00", "state": "new state"])!
   equal(code.state, .stored)
   equal(code.unit, "Unit 0x7E0")
+  equal(code.trend, .first)
+  // A state no code can have hides nothing, nor does a story that is not told.
+  let odd = FaultReport(["codes": [["module": "7E0", "code": "A", "state": "fine", "story": "none"] as Row, ["module": "7E0", "code": "B", "state": "history", "story": "x"] as Row], "stories": [["story": "x"] as Row]])
+  equal(odd.alone(.stored).map(\.code), ["A"])
+  equal(odd.alone(.history).map(\.code), ["B"])
+  equal(HealthEngine.Motor(["state": "ok", "insulation": ["title": "x", "level": "very_low"] as Row]).insulation?.level, .veryLow)
+  equal(HealthEngine.Motor(["insulation": ["title": "x", "level": "else"] as Row]).insulation?.level, .unknown)
   health.readMoment(code)
   health.readMoment(code)
   equal(link.all("health.moment").count, 1)
@@ -357,6 +401,11 @@ private func broken(_ rows: [Row]) {
     for test in health.engine.results?.tests ?? [] { check([test.low, test.high, test.mark].allSatisfy { $0.map { (0...1).contains($0) } ?? true }) }
     let codes = health.faults.report.codes.map(\.id), units = health.units.units.map(\.id)
     check(Set(codes).count == codes.count && Set(units).count == units.count)
+    // Every code is shown in exactly one place.
+    let report = health.faults.report
+    let every = [FaultState.active, .pending, .stored, .history].flatMap { report.alone($0) } + report.stories.flatMap { report.codes(of: $0) }
+    check(every.count == codes.count && Set(every.map(\.id)).count == codes.count)
+    check(Set(report.stories.map(\.id)).count == report.stories.count && Set(report.gone.map(\.id)).count == report.gone.count)
     check((0...1).contains(health.job.part))
   }
   // Too much of everything.
@@ -364,6 +413,14 @@ private func broken(_ rows: [Row]) {
   link.say(["type": "health.data", "section": "faults", "whole": true, "data": ["codes": (0..<many).map { ["module": "7E0", "code": "P\($0)"] as Row }] as Row])
   equal(health.faults.report.codes.count, HealthLimit.codes)
   equal(health.faults.report.left, many - HealthLimit.codes)
+  let flood: Row = [
+    "stories": (0..<many).map { ["story": "s\($0)", "title": "x"] as Row }, "gone": (0..<many).map { ["module": "7E0", "code": "P\($0)"] as Row },
+  ]
+  link.say(["type": "health.data", "section": "faults", "whole": true, "data": flood])
+  equal(health.faults.report.stories.count, HealthLimit.stories)
+  equal(health.faults.report.gone.count, HealthLimit.gone)
+  link.say(["type": "health.data", "section": "engine", "whole": true, "data": ["motor": ["raw": (0..<many).map { ["label": "\($0)", "value": "1"] as Row }] as Row] as Row])
+  equal(health.engine.motor.raw.count, 40)
   link.say(["type": "health.data", "section": "units", "whole": true, "data": ["units": (0..<many).map { ["module": "\($0 % 900)"] as Row }] as Row])
   equal(health.units.units.count, HealthLimit.units)
   link.say(["type": "health.data", "section": "consumption", "whole": true, "data": ["curves": [["curve": "e", "points": [Int](repeating: 1, count: 9000)] as Row]] as Row])
@@ -402,7 +459,10 @@ private func demo() {
       check(wait { !health.job.running && health.notice != nil })
       var past: Row?
       session.ask("health.past", ["at": health.faults.reads[0].id]) { past = try? $0.get() }
-      check(wait { past != nil } && FaultReport(past ?? [:]).codes.count == 20)
+      check(wait { past != nil } && FaultReport(past ?? [:]).codes.count == 20 && FaultReport(past ?? [:]).stories.count == 2)
+      // The motor comes by itself, without a read.
+      check(wait { (health.engine.motor.motor ?? 0) > 40 })
+      equal(health.faults.report.gone.map(\.erased), [false, true])
     }
     health.hide(page)
     session.disconnect()

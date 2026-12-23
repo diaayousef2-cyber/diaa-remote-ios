@@ -30,7 +30,7 @@ The script runs the Swift host suite with Python 3, validates the app plist and 
 | Companion | Clipboard, bidirectional file transfer, APK staging, screen and camera capture, DVR imports, a local library and Files or Photos export | Clipboard and local library |
 | Trips | Period and date filters, totals, loaded-page CSV, distance chart, interactive route map, notes, range, places, costs and recording settings | Same |
 | Automations | Browse, search, create disabled drafts, duplicate, edit, compiler check, enable, completion, rearm and delete | Same |
-| Diagnostics | The car's own answer, fault codes in plain words with the moments they were noticed, control units, battery cells live, tyres, engine gauges and self-tests, service, consumption and head unit. Read only | The answer and the fault codes, in short |
+| Diagnostics | The car's own answer, fault codes in plain words with their likely cause, next step and how they stand to earlier reads, control units, battery cells live, tyres, engine gauges and self-tests, the front motor and high voltage live, service, consumption and head unit. Read only | The answer and the fault codes, in short |
 | Charging | Battery, limit, pause, resume, margin, one-time and daily windows, events and end notices | Live readings and notices only while viewing Battery |
 | Logs | Activity pages, warning snapshot, local session, filters, copy, recording settings, confirmed snapshot clearing | Same |
 | Maintenance | Confirm restart, car-side preflight and identity verification after reconnect | Same if receiver permits |

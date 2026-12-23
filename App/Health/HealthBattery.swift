@@ -380,6 +380,9 @@ private struct ControllerCard: View {
       }
       if controller.state == .ok {
         HealthLines(lines: controller.lines)
+        if let note = controller.note {
+          Text(note).font(.caption).foregroundStyle(Color.dMuted).fixedSize(horizontal: false, vertical: true)
+        }
         if !controller.modules.isEmpty {
           HealthFold("The \(controller.modules.count) modules") { ModuleBars(modules: controller.modules) }
         }

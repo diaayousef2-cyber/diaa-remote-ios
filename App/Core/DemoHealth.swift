@@ -5,7 +5,7 @@
   /// where a picture needs it, their times moved to now, and moving while they are looked at.
   ///
   /// Demo arguments: "-unread" (nothing was ever read), "-asleep", "-fine" (no fault), "-reading" (a read is
-  /// under way), "-quiet" (a car that gives little).
+  /// under way), "-quiet" (a car that gives little), "-leak" (a very low insulation value).
   final class DemoHealth {
     private let write: (Row) -> Void
     private let later: (Double, @escaping @Sendable () -> Void) -> Void
@@ -43,6 +43,14 @@
       if scene > 2 { enrich() }
       if arguments.contains("-fine") { heal() }
       if arguments.contains("-quiet") { quieten() }
+      if arguments.contains("-leak"), var motor = sections["engine"]?.obj("motor") {
+        motor["insulation"] = [
+          "level": "very_low", "title": "High-voltage insulation: very low",
+          "detail": "About 28 kΩ at 352 V, 80 Ω for each volt. Under 100 would be a serious leakage, if the unit is right. The car warns by itself when there is one: then stop, call a service and touch no orange cable.",
+          "note": "The unit (kΩ) is inferred, so DiaaTool raises no alarm on it.", "ohmsPerVolt": 80,
+        ] as Row
+        sections["engine"]?["motor"] = motor
+      }
       if arguments.contains("-asleep") {
         state["asleep"] = true
         state["message"] = NSNull()
@@ -52,7 +60,7 @@
           let data = Self.moved(row.obj("data"), shift) as? Row ?? [:]
           if scene > 2 { sections[row.str("section")] = data }
         }
-        for key in ["silent", "reads"] { sections["faults"]?[key] = nil }
+        for key in ["silent", "reads", "stories", "gone"] { sections["faults"]?[key] = nil }
       }
       if arguments.contains("-reading") {
         state = state.merging(["running": true, "job": "Checking the whole car", "yours": true, "done": 9, "total": 34, "what": "Brakes (IPB)"]) { $1 }
@@ -160,6 +168,10 @@
           "rpm": Int(1450 + 420 * sin(wave / 3)), "load": Int(38 + 14 * sin(wave / 2)), "coolant": 84, "catalyst": Int(412 + 9 * sin(wave / 5)), "intake": 31, "supply": 14.1,
         ] as Row])
       }
+      if step % 4 == 0, !state.flag("asleep"), var motor = sections["engine"]?.obj("motor"), motor.str("state") == "ok" {
+        motor.merge(["motor": 41 + step / 4 % 3, "inverter": 36 + step / 8 % 2]) { $1 }
+        change("engine", ["motor": motor, "motorAt": now])
+      }
       if step % 5 == 0, !state.flag("asleep"), var cells = sections["battery"]?.obj("cells"), !cells.isEmpty {
         cells["average"] = 3319.2 + Double(step % 3) / 10
         change("battery", ["cells": cells, "cellsAt": now, "probesAt": now, "packAt": now])
@@ -198,6 +210,11 @@
       }
       let trend: Row = ["label": "Trend", "value": "over 40 days · capacity -0.4 Ah · health +0 % · +16 cycles", "warn": false]
       sections["battery"]?["history"] = ["days": days, "trend": trend] as Row
+      if let read = sections["faults"]?.rows("reads").last?.int("at") {
+        let erased: Row = ["module": "7F1", "unit": "Airbags (SRS)", "code": "U0114-87", "title": "Lost contact with the seat controller", "lastAt": read, "erased": true]
+        let gone = (sections["faults"]?.rows("gone") ?? []) + [erased]
+        sections["faults"]?["gone"] = gone
+      }
     }
 
     private func heal() {
@@ -208,8 +225,12 @@
         "glance": glance,
       ]) { $1 }
       let old = (sections["faults"]?.rows("codes") ?? []).filter { $0.str("state") == "history" }
+      let units = Set(old.map { $0.str("module") }).count
+      let stories = (sections["faults"]?.rows("stories") ?? []).filter { $0.str("story") == "contact" }.map {
+        $0.merging(["state": "history", "words": "\(old.count) codes from \(units) units", "units": units, "codes": old.count]) { $1 }
+      }
       sections["faults"]?.merge([
-        "codes": old, "counts": ["active": 0, "pending": 0, "stored": 0, "history": old.count] as Row, "silent": [String](),
+        "codes": old, "stories": stories, "counts": ["active": 0, "pending": 0, "stored": 0, "history": old.count] as Row, "silent": [String](),
         "units": ["total": 34, "answered": 34, "clean": 32, "silent": 0, "notAsked": 0] as Row,
       ]) { $1 }
       func calm(_ row: Row) -> Row {

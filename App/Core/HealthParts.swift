@@ -29,7 +29,7 @@ enum FaultState: String, Comparable, CaseIterable {
 
 /// What is kept of a message: enough for any car, and an end for a broken one.
 enum HealthLimit {
-  static let codes = 400, units = 300, cells = 512, points = 4096, days = 400, lines = 200, text = 4000
+  static let codes = 400, units = 300, cells = 512, points = 4096, days = 400, lines = 200, gone = 100, stories = 8, text = 4000
 }
 
 extension Dictionary where Key == String, Value == Any {
@@ -195,15 +195,24 @@ struct FaultCode: Equatable, Identifiable {
     let sure: String
     let source: String
   }
+  /// Beside the earlier reads of the same unit; the first has none to compare with.
+  enum Trend: String { case first, new, still, back }
 
   let module: String, unit: String, area: String, code: String
   let state: FaultState
   let title: String, meaning: String, advice: String
+  /// What usually brings it.
+  let cause: String?
   /// A message was missed, not a part.
   let contact: Bool
   let lamp: Bool
-  /// Since the read before.
-  let new: Bool
+  let trend: Trend
+  /// The oldest read without a gap that has it like this.
+  let since: Date?
+  /// Only for one that came back: the last read that had it.
+  let before: Date?
+  /// The story of the report that tells it; nil when it stands alone.
+  let story: String?
   let failure: String?
   let status: String?
   let seen: Int
@@ -222,13 +231,18 @@ struct FaultCode: Equatable, Identifiable {
     unit = row.words("unit") ?? "Unit 0x" + module
     area = row.say("area")
     // A state this app does not know is told like a stored one: neither alarming nor lost.
-    state = row.choice("state", .stored)
+    let told: FaultState = row.choice("state", .stored)
+    state = told < .history ? .stored : told
     title = row.words("title") ?? code
     meaning = row.say("meaning")
     advice = row.say("advice")
+    cause = row.words("cause")
     contact = row.flag("contact")
     lamp = row.flag("lamp")
-    new = row.flag("fresh")
+    trend = row.choice("trend", .first)
+    since = row.when("since")
+    before = row.when("before")
+    story = row.words("story")
     failure = row.words("failure")
     status = row.words("status")
     seen = row.count("seen")
@@ -244,6 +258,22 @@ struct FaultCode: Equatable, Identifiable {
 struct FaultReport: Equatable {
   struct Counts: Equatable { let active: Int, pending: Int, stored: Int, history: Int }
   struct Units: Equatable { let total: Int, answered: Int, clean: Int, silent: Int, notAsked: Int }
+  /// Codes with one harmless cause, told once.
+  struct Story: Equatable, Identifiable {
+    /// contact or mobile
+    let id: String
+    let state: FaultState
+    let title: String, words: String, cause: String, advice: String
+    let codes: Int
+  }
+  /// A code an earlier read had and this one, though the unit answered, does not.
+  struct Gone: Equatable, Identifiable {
+    let module: String, unit: String, code: String, title: String
+    let lastAt: Date?
+    /// It did not go by itself.
+    let erased: Bool
+    var id: String { FaultCode.key(module, code) }
+  }
 
   var state = HealthState.unread
   var readAt: Date?
@@ -255,6 +285,8 @@ struct FaultReport: Equatable {
   /// Codes that are not in the list.
   var left = 0
   var silent = [String]()
+  var stories = [Story]()
+  var gone = [Gone]()
 
   init() {}
   init(_ row: Row) {
@@ -269,9 +301,26 @@ struct FaultReport: Equatable {
     codes = row.named("codes", HealthLimit.codes, FaultCode.init)
     left = row.count("left") + Swift.max(0, row.rows("codes").count - HealthLimit.codes)
     silent = row.sayings("silent")
+    stories = row.named("stories", HealthLimit.stories) { one in
+      guard let id = one.words("story"), let title = one.words("title") else { return nil }
+      return Story(
+        id: id, state: one.choice("state", .stored), title: title, words: one.say("words"), cause: one.say("cause"), advice: one.say("advice"),
+        codes: one.count("codes"))
+    }
+    gone = row.named("gone", HealthLimit.gone) { one in
+      guard let module = one.words("module"), let code = one.words("code") else { return nil }
+      return Gone(
+        module: module, unit: one.words("unit") ?? "Unit 0x" + module, code: code, title: one.words("title") ?? code, lastAt: one.when("lastAt"),
+        erased: one.flag("erased"))
+    }
   }
 
-  func codes(_ state: FaultState) -> [FaultCode] { codes.filter { $0.state == state } }
+  /// The codes in this state that no story tells.
+  func alone(_ state: FaultState) -> [FaultCode] {
+    let told = Set(stories.map(\.id))
+    return codes.filter { $0.state == state && !($0.story.map(told.contains) ?? false) }
+  }
+  func codes(of story: Story) -> [FaultCode] { codes.filter { $0.story == story.id } }
 }
 
 @Observable final class HealthFaults: HealthPart {
@@ -286,7 +335,7 @@ struct FaultReport: Equatable {
   private(set) var reads = [Past]()
 
   override func show(_ row: Row, _ has: (String) -> Bool) {
-    if ["state", "readAt", "fresh", "kind", "counts", "units", "codes", "left", "silent"].contains(where: has) {
+    if ["state", "readAt", "fresh", "kind", "counts", "units", "codes", "left", "silent", "stories", "gone"].contains(where: has) {
       let next = FaultReport(row)
       if report != next { report = next }
     }
@@ -432,12 +481,15 @@ struct FaultReport: Equatable {
     var state = HealthState.unread
     var at: Date?
     var lines = [HealthLine]()
+    /// How far two of the lines can be trusted.
+    var note: String?
     var modules = [Module]()
     init() {}
     init(_ row: Row) {
       state = row.choice("state", .unread)
       at = row.when("at")
       lines = row.named("lines", HealthLimit.lines, HealthLine.init)
+      note = row.words("note")
       modules = row.named("modules", HealthLimit.lines) { one in HealthLine(one).map { Module(line: $0, low: one.num("low"), high: one.num("high")) } }
     }
   }
@@ -609,23 +661,31 @@ struct FaultReport: Equatable {
     let total: Int, outside: Int, near: Int, notRun: Int
     let tests: [Margin]
   }
-  struct Raw: Equatable, Identifiable {
-    let id: String
-    let value: Double?
+  /// Information, whatever the level: its unit is inferred, so nothing here warns.
+  struct Insulation: Equatable {
+    enum Level: String { case unknown, good, low, veryLow = "very_low" }
+    let level: Level
+    let title: String, detail: String, note: String
   }
+  /// The front motor and the high-voltage system.
   struct Motor: Equatable {
     var state = HealthState.unread
-    var confirmed = false
     var motor: Double?, inverter: Double?, bus: Double?
-    var raw = [Raw]()
+    /// How far the values were checked.
+    var note: String?
+    var insulation: Insulation?
+    var raw = [HealthLine]()
     init() {}
     init(_ row: Row) {
       state = row.choice("state", .unread)
-      confirmed = row.flag("confirmed")
       motor = row.num("motor")
       inverter = row.num("inverter")
       bus = row.num("bus")
-      raw = row.named("raw", 40) { one in one.words("label").map { Raw(id: $0, value: one.num("value")) } }
+      note = row.words("note")
+      insulation = row.object("insulation").flatMap { one in
+        one.words("title").map { Insulation(level: one.choice("level", .unknown), title: $0, detail: one.say("detail"), note: one.say("note")) }
+      }
+      raw = row.named("raw", 40, HealthLine.init)
     }
   }
 
@@ -639,6 +699,12 @@ struct FaultReport: Equatable {
   private(set) var more = [HealthLine]()
   private(set) var motor = Motor()
   private(set) var motorAt: Date?
+  /// When a new motor reading last came, by this phone's clock.
+  private(set) var motorHeard: Date?
+  /// A reading comes every 3 seconds; after this long without one they are no longer live.
+  static let live = 12.0
+
+  func heardMotor(_ now: Date) { motorHeard = now }
 
   override func show(_ row: Row, _ has: (String) -> Bool) {
     if has("state") {

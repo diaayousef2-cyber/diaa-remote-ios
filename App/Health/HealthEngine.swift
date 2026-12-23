@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The engine: its gauges, live when followed, the emissions check, how near each self-test came to its
-/// limit, and the electric motor's values nobody has confirmed yet.
+/// The engine: its gauges, live when followed, the front motor and the high-voltage system, the emissions
+/// check, and how near each self-test came to its limit.
 struct EnginePage: View {
   @Environment(Session.self) private var session
 
@@ -9,9 +9,9 @@ struct EnginePage: View {
     HealthFrame(section: .engine) {
       HealthColumns {
         GaugesCard()
+        MotorCard()
         EmissionsCard()
         MarginsCard()
-        MotorCard()
         MoreCard()
       }
     }
@@ -36,10 +36,7 @@ private struct GaugesCard: View {
     Card {
       HealthHead(title: "Engine now", symbol: HealthSection.engine.symbol, tint: .dEngine) {
         if health.job.following {
-          HStack(spacing: 6) {
-            StatusDot(color: .dSuccess, pulsing: true)
-            Text("Live").font(.caption.weight(.bold)).foregroundStyle(Color.dSuccess)
-          }
+          LiveMark()
         } else {
           ReadAge(date: engine.engineAt)
         }
@@ -250,42 +247,90 @@ private struct MarginRow: View {
   }
 }
 
-// MARK: - The motor, not confirmed
+// MARK: - The front motor and the high-voltage system
 
+/// Live by itself while the page is open. The insulation's unit is inferred, so nothing here is amber or red.
 private struct MotorCard: View {
   @Environment(Session.self) private var session
 
   var body: some View {
-    let engine = session.health.engine
-    let motor: HealthEngine.Motor = engine.motor
+    let motor: HealthEngine.Motor = session.health.engine.motor
     Card {
-      HealthHead(title: "Front motor and inverter", symbol: "bolt.circle.fill", tint: .dElectric) {
-        if !motor.confirmed { HealthTag(text: "Not confirmed yet", symbol: "questionmark.circle.fill", tint: .dWarning) }
+      HealthHead(title: "Front motor and high voltage", symbol: "bolt.circle.fill", tint: .dElectric) {
+        if motor.state == .ok { MotorAge() }
       }
       if motor.state == .ok {
         Tiles(minimum: 90, spacing: 12) {
-          HealthFigure(label: "Motor", value: Health.number(motor.motor), unit: "°C")
-          HealthFigure(label: "Inverter", value: Health.number(motor.inverter), unit: "°C")
-          HealthFigure(label: "Bus voltage", value: Health.number(motor.bus), unit: "V")
+          HealthFigure(label: "Front motor", value: Health.number(motor.motor), unit: "°C")
+          HealthFigure(label: "Its inverter", value: Health.number(motor.inverter), unit: "°C")
+          HealthFigure(label: "Motor supply", value: Health.number(motor.bus), unit: "V")
         }
-        ReadAge(date: engine.motorAt, words: "From the car")
+        if let insulation = motor.insulation { InsulationRow(insulation: insulation) }
+        if let note = motor.note {
+          Text(note).font(.caption).foregroundStyle(Color.dMuted).fixedSize(horizontal: false, vertical: true)
+        }
+        if !motor.raw.isEmpty { HealthFold("Raw values") { HealthLines(lines: motor.raw) } }
       } else {
-        StateNote(state: motor.state, unread: session.health.job.asleep ? "The car is asleep." : "Waiting for the car's own values.", none: "The car gives no motor values.")
-      }
-      if !motor.confirmed {
-        Text("They looked right on the parked car, but nobody has compared them while driving yet.").font(.caption).foregroundStyle(Color.dMuted)
-          .fixedSize(horizontal: false, vertical: true)
-      }
-      if motor.state == .ok && !motor.raw.isEmpty {
-        HealthFold("Raw values") {
-          VStack(spacing: 0) {
-            ForEach(motor.raw) { one in
-              HealthLineRow(label: one.id, value: one.value == nil ? "—" : Health.number(one.value) + ", unit not known")
-            }
-          }
-        }
+        StateNote(
+          state: motor.state, unread: session.health.job.asleep ? "The car is asleep." : "Waiting for the car's own values.",
+          none: "The car gives no motor values now.")
       }
     }
+  }
+}
+
+/// "Live" while readings keep coming, else the age of the last one.
+private struct MotorAge: View {
+  @Environment(Session.self) private var session
+  @State private var beating = false
+
+  var body: some View {
+    let health = session.health
+    let live: Bool = beating && session.online && !health.job.asleep && health.current.contains(.engine)
+    Group {
+      if live { LiveMark() } else { ReadAge(date: health.engine.motorAt, words: "From") }
+    }
+    .animation(.dSmooth, value: live)
+    .task(id: health.engine.motorHeard) {
+      guard let heard = health.engine.motorHeard else { return beating = false }
+      let left: Double = HealthEngine.live - Date().timeIntervalSince(heard)
+      beating = left > 0
+      guard left > 0 else { return }
+      try? await Task.sleep(for: .seconds(left))
+      if !Task.isCancelled { beating = false }
+    }
+  }
+}
+
+private struct LiveMark: View {
+  var body: some View {
+    HStack(spacing: 6) {
+      StatusDot(color: .dSuccess, pulsing: true)
+      Text("Live").font(.caption.weight(.bold)).foregroundStyle(Color.dSuccess)
+    }
+  }
+}
+
+private struct InsulationRow: View {
+  let insulation: HealthEngine.Insulation
+
+  var body: some View {
+    let good: Bool = insulation.level == .good
+    HStack(alignment: .top, spacing: 12) {
+      Image(systemName: good ? "checkmark.shield.fill" : "shield.fill").font(.title3.weight(.semibold))
+        .foregroundStyle(good ? Color.dSuccess : Color.dMuted).frame(width: 30)
+        .accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 3) {
+        Text(insulation.title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.dText)
+        if !insulation.detail.isEmpty { Text(insulation.detail).font(.footnote).foregroundStyle(Color.dText) }
+        if !insulation.note.isEmpty { Text(insulation.note).font(.caption).foregroundStyle(Color.dMuted) }
+      }
+      .fixedSize(horizontal: false, vertical: true)
+      Spacer(minLength: 0)
+    }
+    .padding(12)
+    .cardSurface(radius: 16)
+    .accessibilityElement(children: .combine)
   }
 }
 

@@ -234,6 +234,8 @@ import Observation
     guard whole || current.contains(section) else { return }
     let read = faults.report.readAt
     part.read(data, whole: whole)
+    // The first word of a page may be an old reading; only one that comes while it is watched is live.
+    if section == .engine, !whole, engine.motorAt != nil, data["motorAt"] != nil { engine.heardMotor(Date()) }
     if section == .faults, faults.report.readAt != read { moments = moments.filter { $1 == .reading } }
     if !current.contains(section) { current.insert(section) }
     if !known.contains(section) { known.insert(section) }

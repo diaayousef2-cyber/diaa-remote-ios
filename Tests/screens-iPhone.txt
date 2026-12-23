@@ -128,17 +128,20 @@ health-reading|dark|health||reading
 health-faults|light|health|health:faults|
 health-faults-dark|dark|health|health:faults|
 health-faults-bottom|dark|health|health:faults+bottom|
+health-faults-story|dark|health|health:faults+story+middle|
+health-faults-story-light|light|health|health:faults+down45|
+health-faults-fine|dark|health|health:faults|fine
 health-faults-code|light|health|health:faults+code|wait3
 health-faults-code-dark|dark|health|health:faults+raw|wait3
 health-faults-past|dark|health|health:faults+past|wait3
 health-faults-moment|light|health|health:faults+code+read+bottom|wait3
 health-unit|dark|health|health:units+unit|wait4
 health-units|dark|health|health:units|
-health-faults-end|light|health|health:faults+down45|
 health-units-bottom|light|health|health:units+bottom|
 health-battery|dark|health|health:battery|
 health-battery-light|light|health|health:battery|
 health-battery-bars|light|health|health:battery+bars+down22|
+health-battery-controller|light|health|health:battery+down70|
 health-battery-bottom|dark|health|health:battery+bottom|
 health-battery-unread|light|health|health:battery|unread
 health-battery-quiet|dark|health|health:battery|quiet
@@ -146,6 +149,8 @@ health-tyres|light|health|health:tyres|
 health-tyres-dark|dark|health|health:tyres|
 health-engine|dark|health|health:engine+follow|wait5
 health-engine-light|light|health|health:engine|
+health-engine-motor|dark|health|health:engine+down25|wait4
+health-engine-leak|light|health|health:engine+down25|leak wait4
 health-engine-middle|light|health|health:engine+middle|
 health-engine-bottom|dark|health|health:engine+bottom|
 health-engine-unread|dark|health|health:engine|unread
@@ -162,7 +167,9 @@ ble-faults-bottom|dark|health|health:faults+bottom|ble
 ble-code|dark|health|health:faults+code|ble wait3
 big-health|light|health||big
 big-faults|dark|health|health:faults|big
+big-story|light|health|health:faults+middle|big
 big-code|light|health|health:faults+code|big wait3
 big-battery|dark|health|health:battery|big
 big-tyres|light|health|health:tyres|big
 big-engine|dark|health|health:engine|big
+big-motor|light|health|health:engine+down25|big

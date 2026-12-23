@@ -29,7 +29,7 @@ struct FaultsPage: View {
       if let first { code = health.faults.code(first) }
       #if DEBUG
         if Demo.show.contains("+code") { code = report.codes.first }
-        if Demo.show.contains("+raw") { code = report.codes(.stored).first }
+        if Demo.show.contains("+raw") { code = report.stories.first.flatMap { report.codes(of: $0).first } }
         if Demo.show.contains("+past") { past = health.faults.reads.last }
       #endif
     }
@@ -65,7 +65,7 @@ private struct FaultSummary: View {
       }
       if session.health.whole {
         ReadButton(title: "Read fault codes", what: .faults, prominent: report.state == .unread)
-        Text("About 10 seconds, in P. Codes can be erased only on the car.").font(.caption).foregroundStyle(Color.dMuted)
+        Text("About 10 seconds, in P. It only reads.").font(.caption).foregroundStyle(Color.dMuted)
       }
     }
   }
@@ -110,7 +110,30 @@ private struct FaultSummary: View {
   }
 }
 
-/// The codes in groups, the urgent first, the past folded away.
+extension FaultCode {
+  /// How it stands to the earlier reads, when they say so.
+  var history: String? {
+    switch trend {
+    case .first: return nil
+    case .new: return "Not in the reads before"
+    case .still: return since.map { "Still there since " + FaultCode.day($0) }
+    case .back: return before.map { "Came back, last seen " + FaultCode.day($0) }
+    }
+  }
+  static func day(_ date: Date) -> String { date.formatted(date: .abbreviated, time: .shortened) }
+}
+
+extension FaultReport.Story {
+  var symbol: String {
+    switch id {
+    case "contact": return "point.3.connected.trianglepath.dotted"
+    case "mobile": return "antenna.radiowaves.left.and.right.slash"
+    default: return "square.stack.3d.up"
+    }
+  }
+}
+
+/// The codes in groups, the urgent first; those with one harmless cause as one card, the past folded away.
 private struct FaultGroups: View {
   let report: FaultReport
   let fresh: Bool
@@ -129,14 +152,16 @@ private struct FaultGroups: View {
         group(.active, FaultState.active.word(fresh: fresh, past: past), "")
         group(.pending, "Not confirmed yet", "Noticed on this drive or the last one. They go by themselves if they do not come back.")
         group(.stored, "Stored, not failing now", "")
+        ForEach(report.stories) { StoryCard(story: $0, codes: report.codes(of: $0), open: open) }
         history
+        gone
         if report.left > 0 { more }
       }
     }
   }
 
   @ViewBuilder private func group(_ state: FaultState, _ title: String, _ note: String) -> some View {
-    let codes: [FaultCode] = report.codes(state)
+    let codes: [FaultCode] = report.alone(state)
     if !codes.isEmpty {
       VStack(alignment: .leading, spacing: 6) {
         CardTitle(title: title, systemImage: state.symbol, tint: state.tint)
@@ -150,15 +175,45 @@ private struct FaultGroups: View {
   }
 
   @ViewBuilder private var history: some View {
-    let codes: [FaultCode] = report.codes(.history)
+    let codes: [FaultCode] = report.alone(.history)
     if !codes.isEmpty {
       Card {
         HealthFold(Health.count(codes.count, "note about the past", "notes about the past")) {
-          InfoNote(text: "Messages missed at some time and back since. Nothing to do.", symbol: FaultState.history.symbol)
-          FaultRows(codes: codes, open: open)
+          InfoNote(text: "Noticed at some time since the codes were last cleared, and not now. Nothing to do.", symbol: FaultState.history.symbol)
+          FaultRows(codes: codes, quiet: true, open: open)
         }
       }
     }
+  }
+
+  /// What earlier reads had and this one does not.
+  @ViewBuilder private var gone: some View {
+    let codes: [FaultReport.Gone] = report.gone
+    if !codes.isEmpty {
+      let one: Bool = codes.count == 1
+      Card {
+        HealthFold(Health.count(codes.count, "code", "codes") + " not seen again") {
+          InfoNote(
+            text: one
+              ? "An earlier read had it. " + (past ? "The same unit did not report it then." : "The same unit no longer reports it.")
+              : "Earlier reads had them. " + (past ? "The same units did not report them then." : "The same units no longer report them."),
+            symbol: "checkmark.circle")
+          LazyVStack(spacing: 0) {
+            ForEach(codes) { code in
+              if code.id != codes.first?.id { Divider().overlay(Color.dBorder.opacity(0.4)) }
+              HealthRow(
+                symbol: code.erased ? "eraser" : "checkmark.circle", tint: .dMuted, title: code.title,
+                detail: code.unit + " · " + code.code + last(code), opens: false)
+            }
+          }
+        }
+      }
+    }
+  }
+
+  private func last(_ code: FaultReport.Gone) -> String {
+    guard let at = code.lastAt else { return code.erased ? "\nErased" : "" }
+    return (code.erased ? "\nErased, last read " : "\nLast seen ") + FaultCode.day(at)
   }
 
   private var more: some View {
@@ -168,8 +223,63 @@ private struct FaultGroups: View {
   }
 }
 
+/// Several codes with one harmless cause: said once, the codes on demand.
+private struct StoryCard: View {
+  let story: FaultReport.Story
+  let codes: [FaultCode]
+  let open: (FaultCode) -> Void
+
+  var body: some View {
+    Card {
+      HStack(alignment: .top, spacing: 12) {
+        Image(systemName: story.symbol).font(.title3.weight(.semibold)).foregroundStyle(story.state.tint).frame(width: 30)
+          .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(story.title).font(.headline).foregroundStyle(Color.dText).accessibilityAddTraits(.isHeader)
+          if !story.words.isEmpty { Text(story.words).font(.caption).foregroundStyle(Color.dMuted) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+      }
+      if !story.cause.isEmpty { Text(story.cause).font(.subheadline).foregroundStyle(Color.dText) }
+      if !story.advice.isEmpty { NextStep(text: story.advice) }
+      if !codes.isEmpty {
+        HealthFold(codes.count == 1 ? "Show the code" : "Show the \(codes.count) codes", open: Self.unfolded) {
+          FaultRows(codes: codes, quiet: true, open: open)
+        }
+      }
+    }
+  }
+
+  #if DEBUG
+    private static var unfolded: Bool { Demo.show.contains("+story") }
+  #else
+    private static let unfolded = false
+  #endif
+}
+
+/// What to do about a code or a story, beside its light bulb.
+private struct NextStep: View {
+  let text: String
+
+  var body: some View {
+    HStack(alignment: .top, spacing: 12) {
+      Image(systemName: "lightbulb.fill").foregroundStyle(Color.dAccent).accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 3) {
+        Text("Next step").font(.footnote.weight(.semibold)).foregroundStyle(Color.dMuted)
+        Text(text).font(.subheadline.weight(.medium)).foregroundStyle(Color.dText)
+      }
+      Spacer(minLength: 0)
+    }
+    .padding(14)
+    .cardSurface(tint: .dAccent)
+    .accessibilityElement(children: .combine)
+  }
+}
+
 struct FaultRows: View {
   let codes: [FaultCode]
+  /// Among codes that ask for nothing: only what changed is said.
+  var quiet = false
   let open: (FaultCode) -> Void
 
   var body: some View {
@@ -185,16 +295,34 @@ struct FaultRows: View {
     VStack(alignment: .leading, spacing: 0) {
       HealthRow(
         symbol: code.contact ? "point.3.connected.trianglepath.dotted" : code.state.symbol, tint: code.state.tint, title: code.title,
-        detail: code.unit + " · " + code.code)
-      if code.new || code.lamp {
-        HStack(spacing: 6) {
-          if code.new { HealthTag(text: "New", symbol: "sparkle", tint: .dAccent) }
+        detail: code.unit + " · " + code.code + (quiet || code.trend == .new ? "" : code.history.map { "\n" + $0 } ?? ""))
+      if code.trend.badge != nil || code.lamp {
+        FlowLayout(spacing: 6) {
+          TrendTag(trend: code.trend)
           if code.lamp { HealthTag(text: "Asks for a warning light", symbol: "light.beacon.max.fill", tint: .dWarning) }
         }
         .padding(.leading, 42).padding(.bottom, 10)
       }
     }
     .accessibilityElement(children: .combine)
+  }
+}
+
+extension FaultCode.Trend {
+  /// Only a change is worth a badge.
+  var badge: (text: String, symbol: String)? {
+    switch self {
+    case .new: return ("New", "sparkle")
+    case .back: return ("Came back", "arrow.uturn.backward")
+    case .first, .still: return nil
+    }
+  }
+}
+
+private struct TrendTag: View {
+  let trend: FaultCode.Trend
+  var body: some View {
+    if let badge = trend.badge { HealthTag(text: badge.text, symbol: badge.symbol, tint: .dAccent) }
   }
 }
 
@@ -297,11 +425,12 @@ struct FaultSheet: View {
       VStack(alignment: .leading, spacing: 16) {
         head(code, fresh)
         if !code.meaning.isEmpty { Text(code.meaning).font(.body).foregroundStyle(Color.dText) }
-        if !code.advice.isEmpty { advice(code) }
+        if let cause = code.cause { likely(cause) }
+        if !code.advice.isEmpty { NextStep(text: code.advice) }
         if current && health.whole { MomentCard(code: code) }
         facts(code)
         if !code.manual.isEmpty { manual(code) }
-        if !health.whole && session.online { InfoNote(text: "The manual's words and what the unit noticed are there over Wi-Fi.", symbol: "wifi") }
+        if !health.whole && session.online { InfoNote(text: "The likely cause, the manual's words and what the unit noticed are there over Wi-Fi.", symbol: "wifi") }
       }
       .fixedSize(horizontal: false, vertical: true)
       .padding(18)
@@ -317,7 +446,7 @@ struct FaultSheet: View {
         Text(code.title).font(.title3.weight(.bold)).foregroundStyle(Color.dText).accessibilityAddTraits(.isHeader)
         FlowLayout(spacing: 6) {
           HealthTag(text: code.state.word(fresh: fresh, past: !current), symbol: code.state.symbol, tint: code.state.tint)
-          if code.new { HealthTag(text: "New", symbol: "sparkle", tint: .dAccent) }
+          TrendTag(trend: code.trend)
           if code.lamp { HealthTag(text: "Asks for a warning light", symbol: "light.beacon.max.fill", tint: .dWarning) }
           if code.contact { HealthTag(text: "A message, not a part", symbol: "bubble.left.fill", tint: .dMuted) }
         }
@@ -325,17 +454,11 @@ struct FaultSheet: View {
     }
   }
 
-  private func advice(_ code: FaultCode) -> some View {
-    HStack(alignment: .top, spacing: 12) {
-      Image(systemName: "lightbulb.fill").foregroundStyle(Color.dAccent).accessibilityHidden(true)
-      VStack(alignment: .leading, spacing: 3) {
-        Text("What to do").font(.footnote.weight(.semibold)).foregroundStyle(Color.dMuted)
-        Text(code.advice).font(.subheadline.weight(.medium)).foregroundStyle(Color.dText)
-      }
-      Spacer(minLength: 0)
+  private func likely(_ cause: String) -> some View {
+    VStack(alignment: .leading, spacing: 3) {
+      Text("Likely cause").font(.footnote.weight(.semibold)).foregroundStyle(Color.dMuted)
+      Text(cause).font(.subheadline).foregroundStyle(Color.dText)
     }
-    .padding(14)
-    .cardSurface(tint: .dAccent)
     .accessibilityElement(children: .combine)
   }
 
@@ -345,6 +468,7 @@ struct FaultSheet: View {
         HealthLineRow(label: "Code", value: code.code)
         HealthLineRow(label: "Reported by", value: code.unit)
         if let failure = code.failure { HealthLineRow(label: "Kind of failure", value: failure) }
+        if let history = code.history { HealthLineRow(label: "Beside earlier reads", value: history) }
         if code.seen > 1 { HealthLineRow(label: "Seen", value: "In \(code.seen) reads" + (code.firstAt.map { ", first " + $0.formatted(date: .abbreviated, time: .omitted) } ?? "")) }
         if let status = code.status { HealthLineRow(label: "Status bits", value: Health.capital(status)) }
       }
