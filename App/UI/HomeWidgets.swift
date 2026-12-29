@@ -62,7 +62,7 @@ struct WidgetView: View {
     case .item:
       let first: PanelItem? = kind == .control ? Favorites.shared.items(session).first ?? session.controls.sections.first?.items.first : session.status.sections.flatMap(\.items).first { !ArtView.known.contains($0.art) }
       widget.items = first.map { [HomeWidget.Pick(id: $0.id, name: $0.name)] } ?? []
-    case .none, .items, .sound: break
+    case .none, .items: break
     }
     return widget
   }

@@ -157,8 +157,6 @@ struct ChargeEta: Equatable {
     return left(full, now).map { (false, $0) }
   }
 
-  func end(_ minutes: Int?) -> Date? { minutes.map { told.addingTimeInterval(Double($0) * 60) } }
-
   /// Over an hour in steps of 5 minutes: the estimate is no better.
   static func words(_ minutes: Int) -> String {
     guard minutes > 0 else { return "any moment" }

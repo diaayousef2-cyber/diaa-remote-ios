@@ -168,7 +168,7 @@ struct WidgetOptions: View {
 
   @ViewBuilder private func choice(_ widget: HomeWidget) -> some View {
     switch widget.kind.choice {
-    case .none, .sound: EmptyView()
+    case .none: EmptyView()
     case .item: items(widget, widget.kind == .control ? session.controls : session.status, many: false)
     case .items: items(widget, session.controls, many: true)
     case .scene: list(widget, "Scene", session.scenes.scenes.map { ($0.id.uuidString, $0.name, $0.symbol) })

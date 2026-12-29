@@ -80,40 +80,6 @@ struct TrendBars: View {
   }
 }
 
-/// A coloured tile with its number and, below, how it went.
-struct TrendTile: View {
-  let title: String
-  let value: String
-  let unit: String
-  let symbol: String
-  let tint: Color
-  let trend: [Double]
-  /// What the number covers, when that is less than one would think.
-  var note = ""
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      HStack(spacing: 6) {
-        Image(systemName: symbol).foregroundStyle(tint).accessibilityHidden(true)
-        Text(title).foregroundStyle(Color.dMuted).lineLimit(1).minimumScaleFactor(0.8)
-      }
-      .font(.footnote.weight(.medium))
-      HStack(alignment: .firstTextBaseline, spacing: 4) {
-        RollingText(text: value, size: 24)
-        Text(unit).font(.footnote).foregroundStyle(Color.dMuted).lineLimit(1)
-      }
-      if trend.count > 1 { TrendBars(values: trend, tint: tint) }
-      if !note.isEmpty { Text(note).font(.caption2).foregroundStyle(Color.dMuted).lineLimit(1) }
-    }
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(14)
-    .cardSurface(tint: tint)
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(title)
-    .accessibilityValue([value, unit, note].filter { !$0.isEmpty }.joined(separator: " "))
-  }
-}
-
 /// A drive's outline as the car sends it: x and y from 0 to 100, y down.
 struct OutlineShape: Shape {
   let points: [Int]

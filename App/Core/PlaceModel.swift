@@ -95,8 +95,6 @@ import Observation
     if last?.state == .sending { last?.state = .queued }
   }
 
-  func dismiss() { if last?.state.over == true { last = nil } }
-
   private func go() {
     guard let session, let sent = last, !asking else { return }
     guard session.online else { return put(.queued, sent.id) }

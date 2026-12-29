@@ -250,49 +250,6 @@ struct EmptyNote: View {
   }
 }
 
-struct MetricTile: View {
-  private let title: String
-  private let value: String
-  private let unit: String
-  private let systemImage: String
-  private let tint: Color
-
-  init(
-    _ title: String, value: String, unit: String = "", systemImage: String, tint: Color = .dAccent
-  ) {
-    self.title = title
-    self.value = value
-    self.unit = unit
-    self.systemImage = systemImage
-    self.tint = tint
-  }
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      HStack(spacing: 6) {
-        Image(systemName: systemImage).foregroundStyle(tint).accessibilityHidden(true)
-        Text(title).foregroundStyle(Color.dMuted).lineLimit(1).minimumScaleFactor(0.8)
-      }
-      .font(.footnote.weight(.medium))
-      HStack(alignment: .firstTextBaseline, spacing: 4) {
-        Text(value).font(.title2.weight(.semibold)).monospacedDigit()
-          .contentTransition(.numericText())
-        if !unit.isEmpty { Text(unit).font(.footnote).foregroundStyle(Color.dMuted) }
-      }
-      .foregroundStyle(Color.dText)
-      .lineLimit(1)
-      .minimumScaleFactor(0.6)
-      .animation(.dSmooth, value: value)
-    }
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(14)
-    .cardSurface()
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(title)
-    .accessibilityValue(unit.isEmpty ? value : value + " " + unit)
-  }
-}
-
 struct RingGauge<Middle: View>: View {
   private let value: Double
   private let tint: Color

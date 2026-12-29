@@ -122,7 +122,7 @@ enum WidgetKind: String, CaseIterable {
   }
 
   /// What the owner chooses for it.
-  enum Choice { case none, item, items, scene, period, sound, view, page }
+  enum Choice { case none, item, items, scene, period, view, page }
   var choice: Choice {
     switch self {
     case .control, .reading: return .item
