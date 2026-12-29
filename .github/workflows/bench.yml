@@ -1,0 +1,36 @@
+name: Test bench
+# One Mac for a whole round of work: it keeps the started simulators and what was built, takes the next version from
+# bench/<place>/next, tests it and puts the results on bench/<place>/results. scripts/bench.sh runs here,
+# scripts/bench-send.sh and scripts/bench-keep.sh on the PC. Places 1 and 2: tests and the IPA; 3 and 4: simulators.
+on:
+  push:
+    branches: ['bench/*/start']
+permissions:
+  contents: write
+concurrency:
+  group: ${{ github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  bench:
+    runs-on: xcode-27
+    timeout-minutes: 355
+    steps:
+      # Work sent from now on is for this Mac; it can arrive while the simulators start.
+      - run: echo "BENCH_SINCE=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Xcode 27 or nothing
+        run: |
+          if ! xcodebuild -version | grep -q '^Xcode 27'; then
+            sudo xcode-select -s "$(find /Applications -maxdepth 1 -name 'Xcode_27*.app' | sort -V | tail -1)"
+          fi
+          xcodebuild -version | tee /dev/stderr | grep -q '^Xcode 27'
+      # Before the simulators keep the Mac busy.
+      - name: Tools first
+        if: startsWith(github.ref_name, 'bench/3/') || startsWith(github.ref_name, 'bench/4/')
+        run: command -v xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+      - name: Work
+        env:
+          BENCH_TOKEN: ${{ github.token }}
+        run: cp scripts/bench.sh "$RUNNER_TEMP/bench.sh" && bash "$RUNNER_TEMP/bench.sh"
