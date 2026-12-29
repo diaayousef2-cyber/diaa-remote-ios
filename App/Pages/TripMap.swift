@@ -64,7 +64,11 @@ struct TripMap: UIViewRepresentable {
     }
   }
   final class Halo: MKPolyline {}
-  final class Way: MKPolyline { var colors = [UIColor]() }
+  final class Way: MKPolyline {
+    var colors = [UIColor]()
+    /// Which moments of the trip it covers.
+    var moments = 0..<0
+  }
 
   func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -91,6 +95,7 @@ struct TripMap: UIViewRepresentable {
 
   final class Coordinator: NSObject, MKMapViewDelegate {
     private var drawn = ""
+    private var shade = TripTrack.Shade.speed
     private var framed = false
     private var car: Mark?
     private var heading = 0.0
@@ -102,10 +107,14 @@ struct TripMap: UIViewRepresentable {
 
     func show(_ trip: TripMap, on map: MKMapView) {
       bottom = trip.bottom
-      let name = "\(trip.track?.count ?? -1) \(trip.track?.trip ?? 0) \(trip.shade) \(trip.route == nil)"
+      let name = "\(trip.track?.count ?? -1) \(trip.track?.trip ?? 0) \(trip.route == nil)"
       if name != drawn {
         drawn = name
+        shade = trip.shade
         draw(trip, on: map)
+      } else if trip.shade != shade, let track = trip.track {
+        shade = trip.shade
+        recolour(track, on: map)
       }
       if !framed { frame(map, animated: false) }
       place(trip, on: map)
@@ -114,6 +123,19 @@ struct TripMap: UIViewRepresentable {
         if !following { frame(map, animated: true) }
       }
     }
+
+    /// The same way in other colours: it stays on the map meanwhile.
+    private func recolour(_ track: TripTrack, on map: MKMapView) {
+      let colors = TripTint.line(track.tones(shade), shade)
+      for case let way as Way in map.overlays where !way.moments.isEmpty {
+        way.colors = Array(colors[way.moments])
+        guard let line = map.renderer(for: way) as? MKGradientPolylineRenderer else { continue }
+        line.setColors(way.colors, locations: Self.places(way))
+        line.setNeedsDisplay()
+      }
+    }
+
+    private static func places(_ way: Way) -> [CGFloat] { (0..<way.pointCount).map { way.location(atPointIndex: $0) } }
 
     private func draw(_ trip: TripMap, on map: MKMapView) {
       map.removeOverlays(map.overlays)
@@ -126,6 +148,7 @@ struct TripMap: UIViewRepresentable {
           let points = line.map { CLLocationCoordinate2D(latitude: track.lat[$0] ?? 0, longitude: track.lon[$0] ?? 0) }
           let way = Way(coordinates: points, count: points.count)
           way.colors = Array(colors[line])
+          way.moments = line
           map.addOverlay(Halo(coordinates: points, count: points.count), level: .aboveRoads)
           map.addOverlay(way, level: .aboveRoads)
           ends = (ends?.0 ?? points[0], points[points.count - 1])
@@ -201,7 +224,7 @@ struct TripMap: UIViewRepresentable {
       let line: MKOverlayPathRenderer
       if way.colors.count == way.pointCount, way.pointCount > 1 {
         let many = MKGradientPolylineRenderer(polyline: way)
-        many.setColors(way.colors, locations: (0..<way.pointCount).map { way.location(atPointIndex: $0) })
+        many.setColors(way.colors, locations: Self.places(way))
         line = many
       } else {
         let one = MKPolylineRenderer(polyline: way)
