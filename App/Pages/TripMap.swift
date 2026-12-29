@@ -52,13 +52,25 @@ struct TripMap: UIViewRepresentable {
       coordinate = at
     }
   }
+  /// Tells when it has a size: only then can the whole way be brought into view.
+  final class SizedMap: MKMapView {
+    var sized: (() -> Void)?
+    private var last = CGSize.zero
+    override func layoutSubviews() {
+      super.layoutSubviews()
+      guard bounds.size != last else { return }
+      last = bounds.size
+      sized?()
+    }
+  }
   final class Halo: MKPolyline {}
   final class Way: MKPolyline { var colors = [UIColor]() }
 
   func makeCoordinator() -> Coordinator { Coordinator() }
 
   func makeUIView(context: Context) -> MKMapView {
-    let map = MKMapView()
+    let map = SizedMap()
+    map.sized = { [weak map, weak coordinator = context.coordinator] in if let map { coordinator?.frameAgain(map) } }
     map.delegate = context.coordinator
     map.pointOfInterestFilter = .excludingAll
     map.preferredConfiguration = MKStandardMapConfiguration(emphasisStyle: .muted)
@@ -83,18 +95,23 @@ struct TripMap: UIViewRepresentable {
     private var car: Mark?
     private var heading = 0.0
     private var following = false
+    private var bottom: CGFloat = 40
+
+    /// It has its size now, or another one after the device was turned.
+    func frameAgain(_ map: MKMapView) { if !following { frame(map, animated: false) } }
 
     func show(_ trip: TripMap, on map: MKMapView) {
+      bottom = trip.bottom
       let name = "\(trip.track?.count ?? -1) \(trip.track?.trip ?? 0) \(trip.shade) \(trip.route == nil)"
       if name != drawn {
         drawn = name
         draw(trip, on: map)
       }
-      if !framed { frame(trip, on: map, animated: false) }
+      if !framed { frame(map, animated: false) }
       place(trip, on: map)
       if trip.follow != following {
         following = trip.follow
-        if !following { frame(trip, on: map, animated: true) }
+        if !following { frame(map, animated: true) }
       }
     }
 
@@ -134,19 +151,15 @@ struct TripMap: UIViewRepresentable {
       }
     }
 
-    private func frame(_ trip: TripMap, on map: MKMapView, animated: Bool) {
-      guard map.bounds.width > 60, map.bounds.height > 60 else {
-        // Without a size yet: again as soon as it has one.
-        DispatchQueue.main.async { [weak self, weak map] in if let self, let map, map.window != nil, !self.framed { self.frame(trip, on: map, animated: false) } }
-        return
-      }
+    private func frame(_ map: MKMapView, animated: Bool) {
+      guard map.bounds.width > 60, map.bounds.height > 60 else { return }
       var box = MKMapRect.null
       for overlay in map.overlays { box = box.union(overlay.boundingMapRect) }
       guard !box.isNull else { return }
       framed = true
       let least = 400 * MKMapPointsPerMeterAtLatitude(MKMapPoint(x: box.midX, y: box.midY).coordinate.latitude)
       if box.width < least && box.height < least { box = box.insetBy(dx: (box.width - least) / 2, dy: (box.height - least) / 2) }
-      map.setVisibleMapRect(box, edgePadding: UIEdgeInsets(top: 48, left: 40, bottom: trip.bottom, right: 40), animated: animated && !UIAccessibility.isReduceMotionEnabled)
+      map.setVisibleMapRect(box, edgePadding: UIEdgeInsets(top: 48, left: 40, bottom: bottom, right: 40), animated: animated && !UIAccessibility.isReduceMotionEnabled)
     }
 
     private func place(_ trip: TripMap, on map: MKMapView) {

@@ -49,9 +49,12 @@ import Observation
   @ObservationIgnored private var wanted = [String: [Part]]()
   @ObservationIgnored private var queue = [Part]()
   @ObservationIgnored private var busy = false
+  @ObservationIgnored private var round: Ticket?
   @ObservationIgnored private var unsaved = false
 
   static let fresh = 60.0
+  /// While Home stays open its widgets are asked for again this often.
+  static let every = 180.0
   static func file(_ car: String) -> String { "home-data-\(FileNames.safe(car))" }
 
   func attach(_ session: Session) { self.session = session }
@@ -89,7 +92,15 @@ import Observation
     look()
   }
 
-  func leave(_ widget: String) { wanted[widget] = nil }
+  func leave(_ widget: String) {
+    wanted[widget] = nil
+    if wanted.isEmpty { rest() }
+  }
+
+  private func rest() {
+    round?.cancel()
+    round = nil
+  }
 
   /// A link stands, or the owner allows more: what is on screen is asked for.
   func begin() {
@@ -101,6 +112,7 @@ import Observation
   func end() {
     busy = false
     queue = []
+    rest()
   }
 
   /// The same once more, now: somebody pulled the page down.
@@ -110,7 +122,13 @@ import Observation
   }
 
   private func look() {
-    guard let session, session.online else { return }
+    guard let session, session.online, !wanted.isEmpty else { return }
+    if round == nil {
+      round = session.services.timers.after(Self.every) { [weak self] in
+        self?.round = nil
+        self?.look()
+      }
+    }
     let now = session.now
     var parts = [Part]()
     for part in wanted.values.joined() where !parts.contains(part) && !queue.contains(part) && session.can(part.needs) {

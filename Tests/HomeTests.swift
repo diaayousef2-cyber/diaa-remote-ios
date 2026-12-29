@@ -97,6 +97,14 @@ private func data() {
   data.want([.overview], for: "e")
   equal(link.all("overview.get").count, 2)
   equal(link.all("trips.stats").count, 1)
+  // Again by itself while Home stays open, and nothing once it is left.
+  answer("overview.get", ["trip": ["start": start, "live": false] as Row])
+  world.timers.pass(400)
+  check(link.all("overview.get").count > 2)
+  data.leave("e")
+  let asked = link.all("overview.get").count
+  world.timers.pass(1000)
+  equal(link.all("overview.get").count, asked)
   // Kept when the app leaves, there when it is opened anew.
   session.foreground(false)
   check(world.storage.files[HomeData.file("car-1")] != nil)
