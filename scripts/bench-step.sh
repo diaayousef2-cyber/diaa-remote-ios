@@ -85,6 +85,12 @@ start() { # iPhone|iPad
 }
 restart() { stage "Restarting $1"; limit 60 xcrun simctl shutdown "$(device "$1")"; rm -f "build/installed-$1"; start "$1"; }
 
+only() { # iPhone|iPad: the Mac has 3 cores, and two simulators keep all of them busy with themselves
+  local other=iPad; [ "$1" = iPad ] && other=iPhone
+  if xcrun simctl list devices booted | grep -q "$(device $other)"; then stage "Resting $other"; limit 90 xcrun simctl shutdown "$(device $other)"; fi
+  xcrun simctl list devices booted | grep -q "$(device "$1")" || start "$1"
+}
+
 build() { # once for each version of the source; what was built before is kept
   [ "$(cat build/simulator-built 2>/dev/null)" != "$SOURCE" ] || return 0
   local began=$SECONDS status
@@ -116,6 +122,7 @@ go() { # a line of the tour, seconds
 open_app() { # leaves the app open and answering
   talk="$root/build/talk-$kind"; mkdir -p "$talk"
   local warm='warm|dark|home||wait2'
+  only "$kind"
   { installed "$kind" && launch && go "$warm" 60; } || { launch && go "$warm" 60; } || { restart "$kind" && installed "$kind" && launch && go "$warm" 90; }
 }
 close_app() { limit 30 xcrun simctl terminate "$(device "$kind")" "$bundle" 2>/dev/null; }
@@ -176,7 +183,7 @@ clip)
 ui)
   build || exit 1; ( cd Tests/UI && xcodegen generate --quiet ) || exit 1; bad=0; said=
   for kind in $(devices "$which"); do
-    installed "$kind" || { bad=1; said="$said$kind: not installed; "; continue; }
+    only "$kind"; installed "$kind" || { bad=1; said="$said$kind: not installed; "; continue; }
     result="$root/build/ui-$kind.xcresult"; log="$OUT/$kind.txt"
     for try in 1 2; do
       rm -rf "$result"
