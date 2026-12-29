@@ -4,6 +4,7 @@
 #   xcode                        versions
 #   host                         host tests
 #   check                        check-mac.sh: host tests and the device app; warnings.txt lists the compiler's warnings
+#   debug                        the simulator app with the demo car, only built
 #   ipa                          the unsigned IPA of this commit
 # Places 3 and 4, with an iPhone and an iPad simulator:
 #   pics iPhone|iPad|both [names]    pictures of the pages in Tests/screens-<device>.txt whose name fits the expression
@@ -137,6 +138,7 @@ host) limit 1500 python3 Tests/host.py > "$OUT/log.txt" 2>&1; status=$?; summary
 check)
   limit 3000 bash check-mac.sh > "$OUT/log.txt" 2>&1; status=$?; [ $status != 0 ] || echo "$SOURCE" > build/device-built
   summary "$(warnings "$OUT/log.txt") warnings; $(grep -iE 'checks|passed|failed' "$OUT/log.txt" | tail -1)"; exit $status;;
+debug) build && summary "built, $(cat "$OUT/warnings.txt" | wc -l | tr -d ' ') warnings";;
 ipa)
   if [ "$(cat build/device-built 2>/dev/null)" != "$SOURCE" ]; then
     limit 2400 xcodebuild -quiet -project DiaaRemote.xcodeproj -scheme DiaaRemote -configuration Release -destination 'generic/platform=iOS' \
