@@ -113,10 +113,10 @@ final class ClipboardTests: DemoCase {
   private let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
   private var allow: XCUIElement { system.buttons["Allow Paste"] }
 
-  private func copied(_ text: String) -> Bool {
+  private func copied(_ text: String, _ flag: String = "trace") -> Bool {
     app.terminate()
     UIPasteboard.general.string = text
-    open("status", "trace")
+    open("status", "trace", flag)
     sleep(2)
     picture("asked")
     return allow.waitForExistence(timeout: 4)
@@ -152,7 +152,7 @@ final class ClipboardTests: DemoCase {
 
   /// Coordinates are asked for; a code only once, and then no digits any more.
   func testDigits() {
-    XCTAssertTrue(copied("25.1972, 55.2744"), "did not notice coordinates")
+    XCTAssertTrue(copied("25.1972, 55.2744", "digits"), "did not notice coordinates")
     allow.tap()
     sleep(2)
     XCTAssertTrue(copied("482913"))

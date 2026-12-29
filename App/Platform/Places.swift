@@ -63,6 +63,9 @@ enum ShortLinks {
   /// Only for an app in front: call it when it comes there and when the car is reached.
   func look(_ session: Session) {
     let store = UserDefaults.standard
+    #if DEBUG
+      if DemoCar.arguments.contains("-digits") { store.removeObject(forKey: Pref.clipNumbers) }
+    #endif
     guard !busy, session.online, session.can("location"), store.bool(forKey: Pref.clipPlaces) else { return }
     let board = UIPasteboard.general, count = board.changeCount
     guard count != seen else { return }
