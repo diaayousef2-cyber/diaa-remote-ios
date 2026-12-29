@@ -154,7 +154,7 @@ private final class TlsPort: BytePort {
     parameters.prohibitedInterfaceTypes = [.cellular]
     parameters.preferNoProxies = true
     let connection = NWConnection(to: endpoint, using: parameters)
-    queue.async { [self] in
+    queue.async { [self, connection] in
       guard onClosed == nil else { return }
       onData = data
       onClosed = closed

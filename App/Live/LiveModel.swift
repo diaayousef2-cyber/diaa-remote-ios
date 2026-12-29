@@ -168,7 +168,7 @@ struct CameraInfo: Identifiable, Hashable {
     guard let frame = player.snapshot() else { return }
     let width: CGFloat = 480
     let size = CGSize(width: width, height: width * frame.size.height / max(1, frame.size.width))
-    frame.prepareThumbnail(of: size) { small in
+    frame.prepareThumbnail(of: size) { [weak self] small in
       guard let small else { return }
       Task { @MainActor [weak self] in self?.stills[camera] = small }
     }
