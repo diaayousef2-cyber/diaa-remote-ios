@@ -77,8 +77,9 @@ enum Pref {
   static let haptics = "haptics"  // true
   static let keepAwake = "keepAwake"  // false
   static let clipPlaces = "clipPlaces"  // true: a copied location goes to the car by itself
+  static let clipNumbers = "clipNumbers"  // true: digits on the clipboard are worth a look
 
   static let defaults: [String: Any] = [
-    theme: 0, automatic: true, avc: false, mouse: true, alerts: false, haptics: true, keepAwake: false, clipPlaces: true,
+    theme: 0, automatic: true, avc: false, mouse: true, alerts: false, haptics: true, keepAwake: false, clipPlaces: true, clipNumbers: true,
   ]
 }

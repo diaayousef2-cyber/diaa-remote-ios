@@ -110,30 +110,30 @@ final class GestureTests: DemoCase {
 
 /// What iOS asks, and when, for a text another app copied.
 final class ClipboardTests: DemoCase {
-  private func ask() -> XCUIElement {
-    let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-    return system.alerts.buttons["Allow Paste"]
-  }
+  private let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+  private var allow: XCUIElement { system.buttons["Allow Paste"] }
 
   private func copied(_ text: String) -> Bool {
     app.terminate()
     UIPasteboard.general.string = text
-    open("status")
-    return ask().waitForExistence(timeout: 8)
+    open("status", "trace")
+    sleep(2)
+    picture("asked")
+    return allow.waitForExistence(timeout: 4)
   }
 
   /// The one question is only for what looks like a place, and a yes opens it on the car.
   func testAsksOnlyForPlaces() {
     XCTAssertFalse(copied("Milk, bread and two lemons"), "asked for a plain text")
     XCTAssertTrue(copied("https://www.google.com/maps/place/Tower/@25.1972,55.2744,17z"), "did not notice a link")
-    ask().tap()
+    allow.tap()
     let said = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Opened in'")).firstMatch
     XCTAssertTrue(said.waitForExistence(timeout: 10))
     picture("opened")
     // Back within the same run: the same content is not sent again.
     XCUIDevice.shared.press(.home)
     app.activate()
-    XCTAssertFalse(ask().waitForExistence(timeout: 5), "asked twice for the same")
+    XCTAssertFalse(allow.waitForExistence(timeout: 5), "asked twice for the same")
   }
 
   /// What iOS sees in a text without reading it: ClipWatch relies on it.
@@ -150,6 +150,14 @@ final class ClipboardTests: DemoCase {
     }
   }
 
-  func testCoordinates() { XCTAssertTrue(copied("25.1972, 55.2744"), "did not notice coordinates") }
-  func testNumber() { XCTAssertFalse(copied("482913"), "asked for a code") }
+  /// Coordinates are asked for; a code only once, and then no digits any more.
+  func testDigits() {
+    XCTAssertTrue(copied("25.1972, 55.2744"), "did not notice coordinates")
+    allow.tap()
+    sleep(2)
+    XCTAssertTrue(copied("482913"))
+    allow.tap()
+    sleep(2)
+    XCTAssertFalse(copied("482914"), "asked for digits again")
+  }
 }
