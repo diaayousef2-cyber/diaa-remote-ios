@@ -83,6 +83,13 @@ enum ShortLinks {
       let text = await Self.text()
       let place = text.map(MapLink.isPlace) ?? false
       trace(session, "text \(text ?? "nil")")
+      #if DEBUG
+        if text == nil, DemoCar.arguments.contains("-trace") {
+          try? await Task.sleep(for: .seconds(4))
+          let state = UIApplication.shared.applicationState.rawValue
+          trace(session, "main \(state) \(UIPasteboard.general.string ?? "nil")")
+        }
+      #endif
       // A quick answer means that iOS did not ask. It asked for digits that were no place: not again, until
       // a read shows that the owner allowed pasting for good.
       let asked = Date().timeIntervalSince(began) > 0.4

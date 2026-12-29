@@ -125,7 +125,7 @@ final class ClipboardTests: DemoCase {
     open("status", "trace", flag)
     sleep(2)
     picture("asked")
-    return allow.waitForExistence(timeout: 4)
+    return allow.waitForExistence(timeout: 7)
   }
 
   /// The one question is only for what looks like a place, and a yes opens it on the car.

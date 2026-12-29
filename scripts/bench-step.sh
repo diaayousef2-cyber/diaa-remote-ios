@@ -194,6 +194,7 @@ ui)
       if [ $status = 0 ] || grep -qE "Test Case .* started|error:.*[.]swift" "$log" || [ $try = 2 ]; then break; fi
       cp "$log" "$OUT/$kind-first.txt"; restart "$kind"; installed "$kind"
     done
+    limit 60 xcrun simctl spawn "$(device "$kind")" log show --last 4m --style compact --predicate 'process == "pasted" OR process == "druid" OR eventMessage CONTAINS[c] "pasteboard"' 2>/dev/null | tail -400 | cut -c1-400 > "$OUT/$kind-paste.txt"
     passed=$(grep -cE "Test Case .* passed" "$log"); [ $status = 0 ] && [ "$passed" -gt 0 ] || bad=1
     said="$said$kind: $passed passed, $(grep -cE "Test Case .* failed" "$log") failed; "
     limit 120 xcrun xcresulttool export attachments --path "$result" --output-path "$OUT/$kind" >/dev/null 2>&1
