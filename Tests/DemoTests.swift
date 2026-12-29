@@ -39,7 +39,7 @@ func demoTests() {
     session.measuring = false
     if wifi {
       var trips = 0
-      session.ask("trips.get") { if case .success(let row) = $0 { trips = row.rows("rows").count } }
+      session.ask("trips.list", TripQuery(.all).row) { if case .success(let row) = $0 { trips = row.rows("rows").count } }
       check(wait { trips > 3 })
     }
     session.foreground(false)

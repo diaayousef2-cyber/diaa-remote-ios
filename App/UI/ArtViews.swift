@@ -74,11 +74,6 @@ enum Show {
     return String(Int(v.rounded()))
   }
   static func percent(_ v: Double?) -> String { v == nil ? "–" : whole(v) + "%" }
-  static func duration(hours: Int?, minutes: Int?) -> String? {
-    guard let hours, let minutes, hours >= 0, hours < 255, minutes >= 0, minutes < 60 else { return nil }
-    if hours == 0 && minutes == 0 { return nil }
-    return hours > 0 ? "\(hours) h \(minutes) min" : "\(minutes) min"
-  }
 }
 
 /// A number that rolls to its next value.
@@ -372,10 +367,7 @@ struct BatteryArt: View {
   }
 
   private func caption(_ live: [String: Double], charging: Bool) -> String {
-    if charging {
-      let time = Show.duration(hours: live["hours"].map { Int($0) }, minutes: live["minutes"].map { Int($0) })
-      return time.map { "Full in " + $0 } ?? "Charging"
-    }
+    if charging { return Readout.left(live) ?? "Charging" }
     return live["range"].map { Show.whole($0) + " km" } ?? ""
   }
 }

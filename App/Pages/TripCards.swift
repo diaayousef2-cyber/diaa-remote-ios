@@ -1,305 +1,42 @@
 import SwiftUI
 
-/// What the loaded drives have in common, worked out once per change.
-struct TripFacts {
-  struct Day: Identifiable {
-    let id: Date
-    let trips: [Trip]
-    var drives: [Trip] { trips.filter { !$0.parked } }
-    func sum(_ part: (Trip) -> Double?) -> Double { drives.compactMap(part).reduce(0, +) }
-  }
-
-  let days: [Day]  // newest first
-  let drives: Int  // loaded, not necessarily all of the period
-  let average: Double?  // kWh/100 km
-  let speed: Double?  // km/h over whole drives
-  let costPerKm: Double?
-  let cost: Double?
-  let currency: String
-  let electricShare: Double?  // of the distance, on drives that burned nothing
-
-  init(_ trips: [Trip]) {
-    let groups = Dictionary(grouping: trips) { Calendar.current.startOfDay(for: $0.start) }
-    days = groups.map { Day(id: $0.key, trips: $0.value) }.sorted { $0.id > $1.id }
-    self.drives = trips.filter { !$0.parked }.count
-    let drives = trips.filter { !$0.parked && ($0.km ?? 0) >= 0.5 }
-    let powered = drives.filter { $0.kwh != nil }
-    average = Self.ratio(powered.compactMap(\.kwh), powered.compactMap(\.km)).map { $0 * 100 }
-    let timed = drives.filter { $0.duration > 0 }
-    speed = Self.ratio(timed.compactMap(\.km), timed.map { Double($0.duration) / 3_600_000 })
-    let paid = drives.filter { $0.cost != nil }
-    costPerKm = Self.ratio(paid.compactMap(\.cost), paid.compactMap(\.km))
-    cost = paid.isEmpty ? nil : trips.compactMap(\.cost).reduce(0, +)
-    currency = paid.first?.currency ?? ""
-    let known = drives.filter { $0.fuel != nil }
-    electricShare = Self.ratio(
-      known.filter { $0.fuel == 0 }.compactMap(\.km), known.compactMap(\.km))
-  }
-
-  private static func ratio(_ a: [Double], _ b: [Double]) -> Double? {
-    let below = b.reduce(0, +)
-    return below > 0 ? a.reduce(0, +) / below : nil
-  }
-
-  /// What the averages and the small bars are made of.
-  var covers: String { drives == 1 ? "last drive" : "last \(drives) drives" }
-
-  /// The latest days in order of time, for the small bars of the tiles.
-  func trend(_ part: (Trip) -> Double?) -> [Double] { days.prefix(14).reversed().map { $0.sum(part) } }
-
-  /// Against the usual consumption: how much more or less, and its colour.
-  func compare(_ trip: Trip) -> (part: Double, tint: Color)? {
-    guard let average, average > 0, let used = trip.consumption else { return nil }
-    let part = used / average - 1
-    if part <= -0.08 { return (part, .dSuccess) }
-    if part <= 0.15 { return (part, .dBlue) }
-    return (part, part <= 0.4 ? .dAmber : .dDanger)
-  }
-}
-
-// MARK: - Period
-
-struct PeriodHero: View {
-  let totals: Row
-  let facts: TripFacts
-  let partial: Bool
-
-  var body: some View {
-    let km = totals.num("km") ?? 0
-    let fuel = totals.num("fuel") ?? 0
-    // Distance, energy and fuel are the car's totals; the rest is worked out from the loaded drives.
-    let covers = partial ? facts.covers : ""
-    let bars = partial ? "bars: " + facts.covers : ""
-    VStack(spacing: 12) {
-      HStack(spacing: 18) {
-        VStack(alignment: .leading, spacing: 6) {
-          HStack(alignment: .firstTextBaseline, spacing: 6) {
-            RollingText(text: Words.number(km, 0), size: 48)
-            Text("km").font(.title3.weight(.semibold)).foregroundStyle(Color.dMuted)
-          }
-          .accessibilityElement(children: .combine)
-          FlowLayout(spacing: 6) {
-            FactChip(text: "\(totals.int("drives")) drives", symbol: "car.side.fill", tint: .dAccent)
-            FactChip(text: Words.duration(totals.int("duration")), symbol: "clock.fill", tint: .dPurple)
-          }
-        }
-        Spacer(minLength: 0)
-        if let share = facts.electricShare { ring(share) }
-      }
-      .padding(18)
-      .cardSurface(tint: .dAccent)
-      Tiles(minimum: 140, spacing: 12) {
-        TrendTile(
-          title: "Energy", value: Words.number(totals.num("kwh")), unit: "kWh", symbol: "bolt.fill",
-          tint: .dElectric, trend: facts.trend(\.kwh), note: bars)
-        if fuel > 0 {
-          TrendTile(
-            title: "Fuel", value: Words.number(fuel), unit: "L", symbol: "fuelpump.fill", tint: .dEngine,
-            trend: facts.trend(\.fuel), note: bars)
-        }
-        if let cost = facts.cost {
-          TrendTile(
-            title: "Cost", value: Words.number(cost, 2),
-            unit: facts.currency, symbol: "creditcard.fill", tint: .dPurple, trend: facts.trend(\.cost),
-            note: covers)
-        }
-        if let average = facts.average {
-          TrendTile(
-            title: "Average", value: Words.number(average), unit: "kWh/100", symbol: "leaf.fill",
-            tint: .dBlue, trend: facts.days.prefix(14).reversed().map { day in
-              let km = day.sum(\.km)
-              return km >= 0.5 ? day.sum(\.kwh) / km * 100 : 0
-            }, note: covers)
-        }
-      }
-    }
-  }
-
-  private func ring(_ share: Double) -> some View {
-    VStack(spacing: 5) {
-      ZStack {
-        Circle().stroke(Color.dEngine, lineWidth: 11)
-        Circle().trim(from: 0, to: share).stroke(Color.dElectric, lineWidth: 11)
-          .rotationEffect(.degrees(-90))
-        VStack(spacing: 0) {
-          Image(systemName: "bolt.fill").font(.caption).foregroundStyle(Color.dElectric)
-          Text("\(Int((share * 100).rounded()))%").font(.subheadline.weight(.bold)).monospacedDigit()
-            .contentTransition(.numericText())
-        }
-        .dynamicTypeSize(...DynamicTypeSize.large)
-      }
-      .frame(width: 78, height: 78).padding(6)
-      Text("without fuel").font(.caption2).foregroundStyle(Color.dMuted)
-      if partial { Text(facts.covers).font(.caption2).foregroundStyle(Color.dMuted) }
-    }
-    .animation(.dGentle, value: share)
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel("Distance without fuel" + (partial ? ", " + facts.covers : ""))
-    .accessibilityValue("\(Int((share * 100).rounded())) percent")
-  }
-}
-
-/// Every day of the period as a square, stronger with more kilometres. A tap shows that day alone.
-struct DriveCalendar: View {
-  let facts: TripFacts
-  let period: TripPeriod
-  let anchor: Date
-  let partial: Bool
-  @Binding var day: Date?
-
-  private var calendar: Calendar { Calendar.current }
-
-  private var span: [Date] {
-    let today = calendar.startOfDay(for: Date())
-    if let unit = period.component, period != .year,
-      let range = calendar.dateInterval(of: unit, for: anchor)
-    {
-      let count = calendar.dateComponents([.day], from: range.start, to: range.end).day ?? 0
-      return (0..<count).compactMap { calendar.date(byAdding: .day, value: $0, to: range.start) }
-    }
-    // Longer periods: the weeks around the loaded drives, at most half a year.
-    let newest = min(today, facts.days.first?.id ?? today)
-    let oldest = facts.days.last?.id ?? newest
-    let count = min(181, (calendar.dateComponents([.day], from: oldest, to: newest).day ?? 0) + 1)
-    return (0..<count).reversed().compactMap { calendar.date(byAdding: .day, value: -$0, to: newest) }
-  }
-
-  var body: some View {
-    let days = span
-    let km = Dictionary(uniqueKeysWithValues: facts.days.map { ($0.id, $0.sum(\.km)) })
-    let top = max(km.values.max() ?? 0, 1)
-    Card {
-      if period == .week || period == .month {
-        month(days, km, top)
-      } else {
-        weeks(days, km, top)
-      }
-    }
-  }
-
-  private var symbols: [String] {
-    let all = calendar.veryShortWeekdaySymbols
-    let first = calendar.firstWeekday - 1
-    return Array(all[first...] + all[..<first])
-  }
-
-  private func lead(_ first: Date) -> Int {
-    (calendar.component(.weekday, from: first) - calendar.firstWeekday + 7) % 7
-  }
-
-  private func month(_ days: [Date], _ km: [Date: Double], _ top: Double) -> some View {
-    let empty = days.first.map(lead) ?? 0
-    return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 7), spacing: 6) {
-      ForEach(symbols.indices, id: \.self) { i in
-        Text(symbols[i]).font(.caption2.weight(.semibold)).foregroundStyle(Color.dMuted)
-          .accessibilityHidden(true)
-      }
-      ForEach(0..<empty, id: \.self) { i in Color.clear.frame(height: 34).id("lead\(i)") }
-      ForEach(days, id: \.self) { date in cell(date, km[date], top, height: 34, words: true) }
-    }
-  }
-
-  private func weeks(_ days: [Date], _ km: [Date: Double], _ top: Double) -> some View {
-    let empty = days.first.map(lead) ?? 0
-    return ScrollView(.horizontal, showsIndicators: false) {
-      LazyHGrid(rows: Array(repeating: GridItem(.fixed(20), spacing: 4), count: 7), spacing: 4) {
-        ForEach(0..<empty, id: \.self) { i in Color.clear.frame(width: 20).id("lead\(i)") }
-        ForEach(days, id: \.self) { date in
-          cell(date, km[date], top, height: 20, words: false).frame(width: 20)
-        }
-      }
-      .frame(height: 164)
-    }
-    .defaultScrollAnchor(.trailing)
-  }
-
-  private func cell(_ date: Date, _ km: Double?, _ top: Double, height: CGFloat, words: Bool)
-    -> some View
-  {
-    let on = day == date
-    let known = !partial || date > (facts.days.last?.id ?? .distantFuture)
-    let part = (km ?? 0) / top
-    let shape = RoundedRectangle(cornerRadius: height * 0.28, style: .continuous)
-    return Button {
-      Haptic.select()
-      withAnimation(.dSmooth) { day = on ? nil : date }
-    } label: {
-      ZStack {
-        shape.fill(part > 0 ? Color.dAccent.opacity(0.2 + 0.7 * part) : Color.dSurfaceAlt)
-          .opacity(known ? 1 : 0.35)
-        if words {
-          Text(date.formatted(.dateTime.day())).font(.caption2.weight(part > 0 ? .bold : .regular))
-            .monospacedDigit()
-            .foregroundStyle(part > 0.55 ? Color.dOnAccent : part > 0 ? Color.dText : Color.dMuted)
-        }
-        if on { shape.strokeBorder(Color.dText, lineWidth: 2) }
-      }
-      .frame(height: height)
-    }
-    .buttonStyle(PressableStyle(haptic: false))
-    .disabled((km ?? 0) <= 0)
-    .accessibilityLabel(date.formatted(date: .abbreviated, time: .omitted))
-    .accessibilityValue(Words.number(km ?? 0) + " km")
-  }
-}
-
-// MARK: - Cards of the list
-
-struct DayHeader: View {
-  let day: TripFacts.Day
-  /// More of this day is still to come: no sums yet.
-  let unfinished: Bool
-
-  var body: some View {
-    let km = unfinished ? 0 : day.sum(\.km)
-    HStack(spacing: 8) {
-      Text(day.id.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)))
-        .font(.subheadline.weight(.bold)).foregroundStyle(Color.dText)
-      Spacer(minLength: 0)
-      if km > 0 {
-        FactChip(text: Words.number(km) + " km", symbol: "road.lanes", tint: .dAccent)
-        FactChip(text: Words.number(day.sum(\.kwh)) + " kWh", symbol: "bolt.fill", tint: .dElectric)
-      }
-    }
-    .padding(.top, 10).padding(.horizontal, 2)
-    .accessibilityElement(children: .combine)
-    .accessibilityAddTraits(.isHeader)
-  }
-}
+// A trip as it stands in lists, and the calendar two dates are chosen on.
 
 /// A drive: its way drawn, where from and where to, and what it took.
 struct TripCard: View {
   let trip: Trip
-  let facts: TripFacts
-  let detail: TripDetail?
+  /// The period's own figures: what is usual.
+  let usual: TripSums?
+
+  /// How much more or less it cost for its distance than usual, when that says something.
+  private var against: Double? {
+    guard let km = trip.km, km >= 2 else { return nil }
+    if let mine = trip.costPer100, let all = usual?.costPer100, all > 0 { return mine / all - 1 }
+    guard let mine = trip.kwhPer100, let all = usual?.kwhPer100, all > 0 else { return nil }
+    return mine / all - 1
+  }
 
   var body: some View {
-    let against = facts.compare(trip)
-    let tint = against?.tint ?? .dAccent
     HStack(spacing: 0) {
-      picture(tint).frame(width: 104)
+      picture.frame(width: 100)
       VStack(alignment: .leading, spacing: 9) {
         HStack {
           Text(trip.start.formatted(date: .omitted, time: .shortened) + "  ·  " + Words.duration(trip.duration))
             .monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
           Spacer(minLength: 4)
-          if let against, abs(against.part) >= 0.05 { difference(against.part, against.tint) }
+          if let against, abs(against) >= 0.15 { difference(against) }
         }
         .font(.caption.weight(.medium)).foregroundStyle(Color.dMuted)
-        ends
+        TripEnds(from: trip.from, to: trip.to)
         FlowLayout(spacing: 5) {
           FactChip(text: Words.number(trip.km) + " km", symbol: "road.lanes", tint: .dAccent)
-          if let fuel = trip.fuel, fuel > 0 {
-            FactChip(text: Words.number(fuel) + " L", symbol: "fuelpump.fill", tint: .dEngine)
-          }
-          if trip.cost != nil {
-            FactChip(
-              text: Words.money(trip.cost, trip.currency), symbol: "creditcard.fill", tint: .dPurple)
-          }
+          if let kwh = trip.kwh { FactChip(text: Words.number(kwh) + " kWh", symbol: "bolt.fill", tint: .dElectric) }
+          if let fuel = trip.fuel, fuel > 0 { FactChip(text: Words.number(fuel) + " L", symbol: "fuelpump.fill", tint: .dEngine) }
+          if trip.cost != nil { FactChip(text: Words.money(trip.cost, trip.currency), symbol: "creditcard.fill", tint: .dPurple) }
         }
-        if let a = trip.socStart, let b = trip.socEnd { MiniBattery(from: a, to: b) }
+        if let part = trip.electric { ElectricBar(part: part) }
       }
-      .padding(14)
+      .padding(13)
     }
     .fixedSize(horizontal: false, vertical: true)
     .cardSurface()
@@ -307,41 +44,38 @@ struct TripCard: View {
     .accessibilityElement(children: .combine)
   }
 
-  @ViewBuilder private func picture(_ tint: Color) -> some View {
+  @ViewBuilder private var picture: some View {
+    let tint: Color = (trip.electric ?? 1) > 0.5 ? .dElectric : .dEngine
     if OutlineShape.fits(trip.outline) {
       OutlineView(points: trip.outline, tint: tint)
     } else {
       ZStack {
-        LinearGradient(
-          colors: [tint.opacity(0.22), tint.opacity(0.07)], startPoint: .topLeading,
-          endPoint: .bottomTrailing)
-        if let route = detail?.route {
-          RouteShape(segments: route.segments)
-            .stroke(tint, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-            .padding(14)
-        } else {
-          Image(systemName: "car.side.fill").font(.title).foregroundStyle(tint)
-        }
+        LinearGradient(colors: [tint.opacity(0.22), tint.opacity(0.07)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        Image(systemName: "car.side.fill").font(.title).foregroundStyle(tint)
       }
       .accessibilityHidden(true)
     }
   }
 
-  private func difference(_ part: Double, _ tint: Color) -> some View {
+  private func difference(_ part: Double) -> some View {
     HStack(spacing: 3) {
       Image(systemName: part < 0 ? "arrow.down.right" : "arrow.up.right").imageScale(.small)
       Text("\(Int((abs(part) * 100).rounded()))%")
     }
-    .foregroundStyle(tint).fontWeight(.bold)
+    .foregroundStyle(part < 0 ? Color.dSuccess : .dAmber).fontWeight(.bold)
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(
-      "\(Int((abs(part) * 100).rounded())) percent \(part < 0 ? "less" : "more") energy than your \(facts.covers)")
+    .accessibilityLabel("\(Int((abs(part) * 100).rounded())) percent \(part < 0 ? "less" : "more") than usual for its distance")
   }
+}
 
-  private var ends: some View {
+struct TripEnds: View {
+  let from: String
+  let to: String
+
+  var body: some View {
     VStack(alignment: .leading, spacing: 5) {
-      end(trip.from.isEmpty ? "Start" : trip.from, .dSuccess, known: !trip.from.isEmpty)
-      end(trip.to.isEmpty ? "Finish" : trip.to, .dDanger, known: !trip.to.isEmpty)
+      end(from.isEmpty ? "Start" : from, .dSuccess, known: !from.isEmpty)
+      end(to.isEmpty ? "Finish" : to, .dDanger, known: !to.isEmpty)
     }
   }
 
@@ -354,34 +88,82 @@ struct TripCard: View {
   }
 }
 
-/// The battery before and after, as one bar.
-struct MiniBattery: View {
-  let from: Double
-  let to: Double
+/// How much of the way was electric.
+private struct ElectricBar: View {
+  let part: Double
 
   var body: some View {
-    let low = min(from, to) / 100
-    let high = max(from, to) / 100
-    HStack(spacing: 8) {
-      GeometryReader { proxy in
-        ZStack(alignment: .leading) {
-          Capsule().fill(Color.dSurfaceAlt)
-          Capsule().fill((to > from ? Color.dSuccess : Color.dAmber).opacity(0.6))
-            .frame(width: proxy.size.width * high)
-          Capsule().fill(Color.dElectric).frame(width: proxy.size.width * low)
-        }
+    GeometryReader { proxy in
+      HStack(spacing: part > 0.005 && part < 0.995 ? 2 : 0) {
+        if part > 0.005 { Capsule().fill(Color.dElectric).frame(width: part < 0.995 ? proxy.size.width * CGFloat(part) : proxy.size.width) }
+        if part < 0.995 { Capsule().fill(Color.dEngine) }
       }
-      .frame(height: 7)
-      .environment(\.layoutDirection, .leftToRight)
-      Text("\(Words.number(from, 0)) → \(Words.number(to, 0))%").font(.caption2.weight(.semibold))
-        .monospacedDigit().foregroundStyle(Color.dMuted).fixedSize()
     }
+    .frame(height: 5)
+    .environment(\.layoutDirection, .leftToRight)
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel("Battery from \(Words.number(from, 0)) to \(Words.number(to, 0)) percent")
+    .accessibilityLabel("\(Int((part * 100).rounded())) percent electric")
   }
 }
 
-/// Time spent parked: a thin line between the drives.
+/// The same in one row.
+struct TripLine: View {
+  let trip: Trip
+
+  var body: some View {
+    HStack(spacing: 12) {
+      if OutlineShape.fits(trip.outline) {
+        OutlineView(points: trip.outline, tint: .dElectric).frame(width: 48, height: 48).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+      } else {
+        IconBadge(symbol: "car.side.fill", tint: .dElectric, size: 48)
+      }
+      VStack(alignment: .leading, spacing: 3) {
+        Text(trip.title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.dText).lineLimit(1)
+        Text(trip.start.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute()) + " · " + Words.duration(trip.duration))
+          .font(.caption).monospacedDigit().foregroundStyle(Color.dMuted).lineLimit(1).minimumScaleFactor(0.8)
+      }
+      Spacer(minLength: 4)
+      VStack(alignment: .trailing, spacing: 3) {
+        Text(Words.number(trip.km) + " km").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Color.dText)
+        if trip.cost != nil { Text(Words.money(trip.cost, trip.currency)).font(.caption).monospacedDigit().foregroundStyle(Color.dMuted) }
+      }
+      .fixedSize()
+    }
+    .padding(.vertical, 8)
+    .contentShape(Rectangle())
+    .accessibilityElement(children: .combine)
+  }
+}
+
+struct LiveTripCard: View {
+  let trip: Trip
+  let open: () -> Void
+
+  var body: some View {
+    Button(action: open) {
+      HStack(spacing: 14) {
+        StatusDot(color: .dSuccess, pulsing: true, size: 10)
+        VStack(alignment: .leading, spacing: 3) {
+          Text("On the road now").font(.headline)
+          Text((trip.from.isEmpty ? "Since " : "From " + trip.from + ", since ") + trip.start.formatted(date: .omitted, time: .shortened))
+            .font(.caption).foregroundStyle(Color.dMuted)
+        }
+        Spacer()
+        VStack(alignment: .trailing, spacing: 2) {
+          RollingText(text: Words.number(trip.km) + " km", size: 21)
+          if let kwh = trip.kwh { Text(Words.number(kwh) + " kWh").font(.caption).foregroundStyle(Color.dMuted) }
+        }
+        Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Color.dMuted)
+      }
+      .foregroundStyle(Color.dText)
+      .padding(16).cardSurface(tint: .dSuccess)
+    }
+    .buttonStyle(PressableStyle(scale: 0.98))
+    .accessibilityElement(children: .combine)
+  }
+}
+
+/// Time spent parked with the car on: a thin line between the drives.
 struct ParkedLine: View {
   let trip: Trip
 
@@ -399,68 +181,164 @@ struct ParkedLine: View {
     }
     .font(.caption.weight(.medium)).foregroundStyle(Color.dMuted)
     .padding(.vertical, 6)
+    .contentShape(Rectangle())
     .accessibilityElement(children: .combine)
     .accessibilityLabel("Parked " + Words.duration(trip.duration))
   }
 }
 
-// MARK: - A drive against the usual ones
+// MARK: - Two dates
 
-struct CompareCard: View {
-  let trip: Trip
-  let facts: TripFacts
+/// Any two dates: two taps on a calendar whose days carry a dot as big as what was driven, or a span at hand.
+struct TripDatesSheet: View {
+  let model: TripsModel
+  @Environment(Session.self) private var session
+  @Environment(\.dismiss) private var dismiss
+  @State private var from: TripDay?
+  @State private var to: TripDay?
+  @State private var month: TripDay?
+
+  private var today: TripDay { model.stats?.today ?? TripDay.of(Date()) }
+  private var weekStart: Int { model.stats?.weekStart ?? 1 }
+
+  private struct Span: Identifiable {
+    let id: String
+    let from: TripDay, to: TripDay
+  }
+
+  private var spans: [Span] {
+    let today = today
+    return [
+      Span(id: "Last 7 days", from: today - 6, to: today), Span(id: "Last 30 days", from: today - 29, to: today), Span(id: "Last 90 days", from: today - 89, to: today),
+      Span(id: "This month", from: today.month(), to: today), Span(id: "Last month", from: today.month(-1), to: today.month() - 1),
+      Span(id: "This year", from: TripDay(today.parts.year, 1, 1), to: today),
+    ]
+  }
 
   var body: some View {
-    let perKm: Double? = {
-      guard let km = trip.km, km >= 0.5, let cost = trip.cost else { return nil }
-      return cost / km
-    }()
-    let speed: Double? = {
-      guard let km = trip.km, trip.duration > 60000 else { return nil }
-      return km / (Double(trip.duration) / 3_600_000)
-    }()
-    if facts.days.reduce(0, { $0 + $1.drives.count }) > 2, trip.consumption != nil || perKm != nil {
-      Card("Against your " + facts.covers, systemImage: "scalemass.fill") {
-        if let used = trip.consumption, let usual = facts.average {
-          bar("Energy", "leaf.fill", used, usual, "kWh/100 km", 1, facts.compare(trip)?.tint ?? .dBlue)
+    let shown: TripDay = (month ?? to ?? today).month()
+    NavigationStack {
+      ScrollView {
+        VStack(spacing: 16) {
+          FlowLayout(spacing: 8) {
+            ForEach(spans) { span in
+              Chip(title: span.id, on: from == span.from && to == span.to) {
+                withAnimation(.dSmooth) {
+                  from = span.from
+                  to = span.to
+                  month = span.to.month()
+                }
+              }
+            }
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+          VStack(spacing: 12) {
+            HStack {
+              arrow("Earlier month", "chevron.left", shown.month(-1), on: shown > (model.stats?.first ?? TripDay(2000, 1, 1)).month())
+              Text(shown.date.formatted(.dateTime.month(.wide).year())).font(.headline).foregroundStyle(Color.dText)
+                .contentTransition(.numericText()).frame(maxWidth: .infinity)
+              arrow("Later month", "chevron.right", shown.month(1), on: shown < today.month())
+            }
+            grid(shown)
+          }
+          .padding(16)
+          .cardSurface()
+          Text(hint).font(.subheadline.weight(.medium)).foregroundStyle(from == nil ? Color.dMuted : .dText).contentTransition(.opacity)
+          Button("Show these days", systemImage: "checkmark") { done() }
+            .buttonStyle(PillButtonStyle(prominent: true)).disabled(from == nil)
         }
-        if let speed, let usual = facts.speed {
-          bar("Speed", "gauge.with.dots.needle.50percent", speed, usual, "km/h", 0, .dPurple)
+        .padding(18)
+      }
+      .background(Color.dBackground.ignoresSafeArea())
+      .navigationTitle("Choose dates")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+    }
+    .presentationDetents([.large])
+    .environment(\.nested, false)
+    .onAppear {
+      if model.query.kind == .custom { (from, to) = (model.query.from, model.query.to) }
+      if let stats = model.stats { month = min(stats.to, today).month() }
+    }
+    .task { await model.loadCalendar(session) }
+  }
+
+  private var hint: String {
+    guard let from else { return "Tap the first day, then the last one." }
+    guard let to else { return "From " + TripWords.day(from, today) + ". Now tap the last day." }
+    let days = to.number - from.number + 1
+    return TripWords.span(from, to, today: today) + (days > 1 ? " · \(days) days" : "")
+  }
+
+  private func arrow(_ title: String, _ symbol: String, _ next: TripDay, on: Bool) -> some View {
+    Button(title, systemImage: symbol) { withAnimation(.dSmooth) { month = next } }
+      .labelStyle(.iconOnly).buttonStyle(PillButtonStyle()).disabled(!on)
+  }
+
+  private func grid(_ month: TripDay) -> some View {
+    let parts = month.parts, first = month.week(from: weekStart)
+    let length = TripDay.length(parts.year, parts.month)
+    let weeks: Int = (month.number - first.number + length + 6) / 7
+    let top: Double = max(model.calendar.values.max() ?? 0, 1)
+    return VStack(spacing: 4) {
+      HStack(spacing: 0) {
+        ForEach(0..<7, id: \.self) { i in
+          Text((first + i).date.formatted(.dateTime.weekday(.narrow))).font(.caption2.weight(.semibold)).foregroundStyle(Color.dMuted).frame(maxWidth: .infinity)
         }
-        if let perKm, let usual = facts.costPerKm {
-          bar("Cost", "creditcard.fill", perKm, usual, trip.currency + "/km", 2, .dAccent)
+      }
+      .accessibilityHidden(true)
+      ForEach(0..<weeks, id: \.self) { week in
+        HStack(spacing: 0) {
+          ForEach(0..<7, id: \.self) { i in cell(first + (week * 7 + i), month: month, top: top) }
         }
+      }
+    }
+    .id(month.number)
+    .transition(.opacity)
+  }
+
+  @ViewBuilder private func cell(_ day: TripDay, month: TripDay, top: Double) -> some View {
+    let inside: Bool = day.month() == month
+    if !inside || day > today {
+      Text(inside ? "\(day.parts.day)" : "").font(.subheadline).foregroundStyle(Color.dMuted.opacity(0.4)).frame(maxWidth: .infinity, minHeight: 46)
+    } else {
+      let edge: Bool = day == from || day == to
+      let between: Bool = from.map { a in to.map { b in day >= a && day <= b } ?? false } ?? false
+      let km: Double = model.calendar[day.number] ?? 0
+      Button { tap(day) } label: {
+        VStack(spacing: 2) {
+          Text("\(day.parts.day)").font(.subheadline.weight(edge || day == today ? .bold : .regular)).monospacedDigit()
+            .foregroundStyle(edge ? Color.dOnAccent : .dText)
+          Circle().fill(edge ? Color.dOnAccent : .dAccent).frame(width: km > 0 ? 4 + 7 * CGFloat((km / top).squareRoot()) : 0, height: km > 0 ? 4 + 7 * CGFloat((km / top).squareRoot()) : 0)
+            .frame(height: 11)
+        }
+        .frame(maxWidth: .infinity, minHeight: 46)
+        .background {
+          if edge { RoundedRectangle(cornerRadius: 13, style: .continuous).fill(Color.dAccent) } else if between { Rectangle().fill(Color.dAccent.opacity(0.16)) }
+        }
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(PressableStyle(haptic: false, scale: 0.92))
+      .accessibilityLabel(TripWords.day(day, today))
+      .accessibilityValue(km > 0 ? Words.number(km) + " kilometres" : "No drive")
+      .accessibilityAddTraits(edge ? .isSelected : [])
+    }
+  }
+
+  private func tap(_ day: TripDay) {
+    Haptic.select()
+    withAnimation(.dSnappy) {
+      if let start = from, to == nil {
+        (from, to) = (min(start, day), max(start, day))
+      } else {
+        (from, to) = (day, nil)
       }
     }
   }
 
-  private func bar(
-    _ title: String, _ symbol: String, _ value: Double, _ usual: Double, _ unit: String, _ digits: Int,
-    _ tint: Color
-  ) -> some View {
-    let top = max(value, usual) * 1.15
-    return VStack(spacing: 6) {
-      HStack {
-        Label(title, systemImage: symbol).foregroundStyle(tint)
-        Spacer()
-        Text(Words.number(value, digits) + " " + unit).monospacedDigit().foregroundStyle(Color.dText)
-      }
-      .font(.footnote.weight(.semibold))
-      GeometryReader { proxy in
-        ZStack(alignment: .leading) {
-          Capsule().fill(Color.dSurfaceAlt)
-          Capsule().fill(tint).frame(width: top > 0 ? proxy.size.width * value / top : 0)
-          Capsule().fill(Color.dText).frame(width: 3, height: 20)
-            .offset(x: top > 0 ? proxy.size.width * usual / top - 1.5 : 0)
-        }
-        .frame(maxHeight: .infinity)
-      }
-      .frame(height: 12).padding(.vertical, 4)
-      .environment(\.layoutDirection, .leftToRight)
-    }
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(title)
-    .accessibilityValue(
-      "\(Words.number(value, digits)) \(unit), on average \(Words.number(usual, digits))")
+  private func done() {
+    guard let from else { return }
+    model.choose(TripQuery(from: from, to: to ?? from), session)
+    dismiss()
   }
 }

@@ -88,7 +88,7 @@ private struct VerdictCard: View {
           HStack(spacing: 10) { buttons }
           VStack(spacing: 10) { buttons }
         }
-        Text("A check takes about 30 seconds, in P. It only reads.").font(.caption).foregroundStyle(Color.dMuted)
+        Text("A check takes about 30 seconds. It only reads.").font(.caption).foregroundStyle(Color.dMuted)
       } else if level == .unknown && overview.readAt != nil && session.online {
         InfoNote(text: "Checks start on the car, or here over Wi-Fi.", symbol: "wifi")
       }

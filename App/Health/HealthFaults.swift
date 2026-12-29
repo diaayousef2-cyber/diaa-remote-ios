@@ -65,7 +65,7 @@ private struct FaultSummary: View {
       }
       if session.health.whole {
         ReadButton(title: "Read fault codes", what: .faults, prominent: report.state == .unread)
-        Text("About 10 seconds, in P. It only reads.").font(.caption).foregroundStyle(Color.dMuted)
+        Text("About 10 seconds. It only reads.").font(.caption).foregroundStyle(Color.dMuted)
       }
     }
   }
@@ -136,6 +136,8 @@ extension FaultReport.Story {
   var symbol: String {
     switch id {
     case "contact": return "point.3.connected.trianglepath.dotted"
+    case "restart": return "arrow.clockwise.circle"
+    case "rear": return "car.rear"
     case "mobile": return "antenna.radiowaves.left.and.right.slash"
     default: return "square.stack.3d.up"
     }
@@ -326,9 +328,10 @@ struct FaultRows: View {
       HealthRow(
         symbol: code.contact ? "point.3.connected.trianglepath.dotted" : code.state.symbol, tint: code.state.tint, title: code.title,
         detail: detail(code))
-      if code.trend.badge != nil || code.lamp {
+      if code.trend.badge != nil || code.lamp || code.early {
         FlowLayout(spacing: 6) {
           TrendTag(trend: code.trend)
+          if code.early { EarlyTag() }
           if code.lamp { HealthTag(text: "Asks for a warning light", symbol: "light.beacon.max.fill", tint: .dWarning) }
         }
         .padding(.leading, 42).padding(.bottom, 10)
@@ -354,6 +357,11 @@ private struct TrendTag: View {
   var body: some View {
     if let badge = trend.badge { HealthTag(text: badge.text, symbol: badge.symbol, tint: .dAccent) }
   }
+}
+
+/// Units are still waking up then: the next read tells whether it is real.
+private struct EarlyTag: View {
+  var body: some View { HealthTag(text: "Just after the start", symbol: "sunrise.fill", tint: .dMuted) }
 }
 
 // MARK: - Earlier reads
@@ -477,6 +485,7 @@ struct FaultSheet: View {
         FlowLayout(spacing: 6) {
           HealthTag(text: code.state.word(fresh: fresh, past: !current), symbol: code.state.symbol, tint: code.state.tint)
           TrendTag(trend: code.trend)
+          if code.early { EarlyTag() }
           if code.lamp { HealthTag(text: "Asks for a warning light", symbol: "light.beacon.max.fill", tint: .dWarning) }
           if code.contact { HealthTag(text: "A message, not a part", symbol: "bubble.left.fill", tint: .dMuted) }
         }
@@ -505,7 +514,7 @@ struct FaultSheet: View {
           if let original = text.original { Text(original).font(.footnote).foregroundStyle(Color.dMuted) }
           Label(
             Health.capital(text.source) + (text.sure == "variant" ? ". It may mean something else in this car." : ""),
-            systemImage: text.sure == "variant" ? "questionmark.circle" : "checkmark.circle"
+            systemImage: ["variant", "inferred"].contains(text.sure) ? "questionmark.circle" : "checkmark.circle"
           )
           .font(.caption).foregroundStyle(Color.dMuted)
         }
@@ -530,7 +539,7 @@ private struct MomentCard: View {
           Text("Many units keep the instruments of that moment.").font(.subheadline).foregroundStyle(Color.dMuted)
           Button("Read it", systemImage: "arrow.clockwise") { health.readMoment(code) }
             .buttonStyle(PillButtonStyle(tint: .dPurple)).disabled(!health.ready)
-          Text(health.job.asleep ? "The car is asleep." : "A few seconds, in P.").font(.caption).foregroundStyle(Color.dMuted)
+          Text(health.job.asleep ? "The car is asleep." : "A few seconds.").font(.caption).foregroundStyle(Color.dMuted)
         } else {
           waiting
         }

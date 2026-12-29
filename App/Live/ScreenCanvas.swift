@@ -5,7 +5,6 @@ import UIKit
 final class ScreenCanvas: UIView, PlayerHost, UIKeyInput {
   let player: Player
   weak var session: Session?
-  var onTouch: (() -> Void)?
   var interactive = false {
     didSet {
       guard interactive != oldValue else { return }
@@ -81,7 +80,6 @@ final class ScreenCanvas: UIView, PlayerHost, UIKeyInput {
   private var live: Bool { interactive && player.picture.showing }
 
   override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-    onTouch?()
     guard live else { return }
     if let event, !event.buttonMask.isEmpty, !event.buttonMask.contains(.primary) { return }
     let area = area
@@ -286,7 +284,6 @@ struct ScreenCanvasView: UIViewRepresentable {
   var control = false
   var interactive = false
   var keyboard = false
-  var onTouch: (() -> Void)?
 
   func makeUIView(context: Context) -> ScreenCanvas {
     let view = ScreenCanvas(player: player, session: session, control: control)
@@ -295,7 +292,6 @@ struct ScreenCanvasView: UIViewRepresentable {
   }
 
   func updateUIView(_ view: ScreenCanvas, context: Context) {
-    view.onTouch = onTouch
     view.interactive = control && interactive
     view.softKeyboard = keyboard
   }

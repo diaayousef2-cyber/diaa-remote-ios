@@ -48,8 +48,8 @@ detail-speed|dark|status|detail:speed|drive
 detail-tyres|light|status|detail:tyres|
 connection|light||connection|
 scene-editor|dark|scenes|editor|
-trip|dark|trips|trip:400|wait4
-trip-light|light|trips|trip:400|wait4
+trip|dark|trips|trip:near|wait4
+trip-light|light|trips|trip:near|wait4
 rule|dark|automations|rule:9|wait4
 weather-dark|dark|weather||
 weather-light|light|weather||
@@ -77,7 +77,39 @@ seats-bottom|light|seats|bottom|
 more-bottom|dark|more|bottom|
 charging-middle|light|charging|middle|
 trips-middle|light|trips|middle|
-trip-bottom|dark|trips|trip:400+bottom|wait4
+trip-bottom|dark|trips|trip:near+bottom|wait4
+# Home's widgets: every kind, editing, the gallery, what a widget shows.
+home-edit|light|home|edit|
+home-edit-dark|dark|home|edit|
+home-gallery|dark|home|gallery|wait4
+home-options|light|home|options|wait4
+widgets-a|dark|home|widgets:a+middle|wait3
+widgets-a-top|dark|home|widgets:a|wait3
+widgets-a-end|dark|home|widgets:a+bottom|wait3
+widgets-b|light|home|widgets:b|wait3
+widgets-b-middle|light|home|widgets:b+middle|wait3
+widgets-b-end|light|home|widgets:b+bottom|wait3
+widgets-small-a|light|home|widgets:asmall|wait3
+widgets-small-a-end|light|home|widgets:asmall+bottom|wait3
+widgets-small-b|dark|home|widgets:bsmall|wait3
+widgets-small-b-end|dark|home|widgets:bsmall+bottom|wait3
+# Trips: other periods, the calendar, every day's header, one long trip in its colours.
+trips-list|dark|trips|list|
+trips-list-light|light|trips|list+down20|
+trips-range|light|trips|range|wait3
+trips-year|dark|trips|year|wait3
+trips-week|light|trips|week+down30|wait3
+trips-dates|dark|trips|dates|wait4
+trips-live|dark|trips||drive
+trip-far|light|trips|trip:far+use+at|wait6
+trip-far-map|dark|trips|trip:far+height+at+map|wait6
+trip-far-down|dark|trips|trip:far+down45|wait5
+# The owner's switches off: each page says where they are.
+off-talk|dark|talk||off
+off-sounds|light|sounds||off
+off-live|dark|live||off
+off-destination|light|destination||off
+off-home|dark|home|bottom|off
 # Talk: at rest, the speaker opening, live without hands and listening, a refusal.
 talk-dark|dark|talk||
 talk-light|light|talk||
@@ -111,6 +143,7 @@ status-edit-2|=|||wait5
 status-edit-3|=||down:12|wait1
 # The largest usual text.
 big-home|light|home||big
+big-home-middle|dark|home|middle|big
 big-controls|dark|controls||big
 big-status|light|status||big
 big-more|light|more||big
@@ -150,8 +183,13 @@ health-tyres|light|health|health:tyres|
 health-tyres-dark|dark|health|health:tyres|
 health-engine|dark|health|health:engine+follow|wait5
 health-engine-light|light|health|health:engine|
-health-engine-motor|dark|health|health:engine+down25|wait4
-health-engine-leak|light|health|health:engine+down25|leak wait4
+health-engine-motor|dark|health|health:engine+down45|wait4
+flow-electric|dark|health|health:engine|electric wait4
+flow-braking|light|health|health:engine|braking wait4
+flow-direct|dark|health|health:engine|direct wait4
+flow-standing|light|health|health:engine|standing wait4
+flow-plugged|dark|health|health:engine|plugged wait4
+health-engine-leak|light|health|health:engine+down45|leak wait4
 health-engine-middle|light|health|health:engine+middle|
 health-engine-bottom|dark|health|health:engine+bottom|
 health-engine-unread|dark|health|health:engine|unread
@@ -173,4 +211,4 @@ big-code|light|health|health:faults+code|big wait3
 big-battery|dark|health|health:battery|big
 big-tyres|light|health|health:tyres|big
 big-engine|dark|health|health:engine|big
-big-motor|light|health|health:engine+down25|big
+big-motor|light|health|health:engine+down45|big

@@ -13,11 +13,8 @@ struct TalkPage: View {
       VStack(spacing: 14) {
         if talks { TalkDesk(voice: voice).transition(.dArrive) }
         if listens { ListenCard(voice: voice).transition(.dArrive) }
-        if !talks && !listens {
-          EmptyNote(
-            "Switched off in the car", systemImage: "mic.slash.fill",
-            message: "Turn on Talk or Listen in DiaaTool's Remote tab. This page opens by itself then.")
-        }
+        if session.off.contains("talk") { SwitchedOff(title: "Speaking is off", name: "talk", symbol: "mic.slash.fill").transition(.dArrive) }
+        if session.off.contains("listen") { SwitchedOff(title: "Listening is off", name: "listen", symbol: "ear").transition(.dArrive) }
         if session.can("sounds") { QuickSoundsCard() }
       }
       .pageColumn(620)
@@ -27,7 +24,7 @@ struct TalkPage: View {
     .scrollDisabled(voice.talk != .idle && !voice.handsFree)
     .needsWiFi(session)
     .pageBackground()
-    .navigationTitle("Talk")
+    .navigationTitle("Speak through the car")
     .onAppear { voice.page = name }
     .onDisappear {
       // Another car's page comes before the last one goes, and what was begun there goes on.
@@ -353,6 +350,8 @@ struct QuickSound: Codable, Identifiable, Equatable {
 @MainActor @Observable final class QuickSounds {
   static let shared = QuickSounds()
   private var all: [String: [QuickSound]]
+  /// Counts the lists that came, so that what shows them looks again.
+  private var listed = 0
 
   private init() {
     all = UserDefaults.standard.data(forKey: Pref.sounds)
@@ -365,9 +364,17 @@ struct QuickSound: Codable, Identifiable, Equatable {
   /// Without a choice yet: what draws attention, from the car's list if it was ever read.
   func shown(_ session: Session) -> [QuickSound] {
     if let kept = kept(session) { return kept }
+    _ = listed
     let groups = PageCache.get("sounds", session)?.rows("groups").map(SoundGroup.init) ?? []
     let some = groups.filter { ["attention", "lock", "unlock"].contains($0.id) }.sorted { $0.id == "attention" && $1.id != "attention" }
     return Array(some.flatMap { group in group.sounds.map { QuickSound($0, kind: group.id) } }.prefix(4))
+  }
+
+  /// Asks the car for its sounds when nothing says yet which to show.
+  func load(_ session: Session) async {
+    guard kept(session) == nil, session.can("sounds"), PageCache.get("sounds", session) == nil, let answer = try? await session.request("sounds.list") else { return }
+    PageCache.put("sounds", answer, session)
+    listed += 1
   }
 
   func keeps(_ id: String, _ session: Session) -> Bool { shown(session).contains { $0.id == id } }
@@ -381,24 +388,24 @@ struct QuickSound: Codable, Identifiable, Equatable {
 }
 
 /// Everybody outside hears them, so a tap arms the button and a second one plays.
-private struct QuickSoundsRow: View {
+struct QuickSoundsRow: View {
   let sounds: [QuickSound]
   @Environment(Session.self) private var session
   @State private var armed = ""
-  @State private var playing = ""
 
   var body: some View {
+    let model = session.sounds
     Tiles(minimum: 132) {
       ForEach(sounds) { sound in
         let ready = armed == sound.id
-        let on = playing == sound.id
+        let on = model.playing == sound.id && !model.inside
         let tint: Color = ready || on ? .dDanger : sound.look.tint
         Button { tap(sound) } label: {
           HStack(spacing: 10) {
             Image(systemName: on ? "speaker.wave.3.fill" : ready ? "play.fill" : sound.look.symbol)
               .font(.subheadline.weight(.bold)).foregroundStyle(tint)
               .contentTransition(.symbolEffect(.replace)).frame(width: 22)
-            Text(on ? "Playing" : ready ? "Tap again" : sound.name).font(.footnote.weight(.semibold)).foregroundStyle(Color.dText)
+            Text(on ? "Tap to stop" : ready ? "Tap again" : sound.name).font(.footnote.weight(.semibold)).foregroundStyle(Color.dText)
               .contentTransition(.opacity).lineLimit(1).minimumScaleFactor(0.75)
             Spacer(minLength: 0)
           }
@@ -411,6 +418,12 @@ private struct QuickSoundsRow: View {
         .accessibilityValue(ready ? "Tap again to play" : on ? "Playing" : "")
       }
     }
+    .onChange(of: model.problem) { _, why in
+      guard !why.isEmpty else { return }
+      Haptic.error()
+      session.toast(why, .error)
+      model.forgive()
+    }
     .task(id: armed) {
       guard !armed.isEmpty else { return }
       try? await Task.sleep(for: .seconds(3))
@@ -419,6 +432,10 @@ private struct QuickSoundsRow: View {
   }
 
   private func tap(_ sound: QuickSound) {
+    if session.sounds.playing == sound.id && !session.sounds.inside {
+      Haptic.tap()
+      return session.sounds.stop()
+    }
     guard armed == sound.id else {
       Haptic.warning()
       armed = sound.id
@@ -426,28 +443,16 @@ private struct QuickSoundsRow: View {
     }
     Haptic.tap()
     armed = ""
-    playing = sound.id
-    Task { @MainActor in
-      do {
-        _ = try await session.request("sounds.play", ["sound": sound.id])
-        try? await Task.sleep(for: .seconds(2.5))
-      } catch {
-        Haptic.error()
-        session.toast(error.localizedDescription, .error)
-      }
-      if playing == sound.id { playing = "" }
-    }
+    session.sounds.play(sound.id, inside: false)
   }
 }
 
 private struct QuickSoundsCard: View {
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
-  @State private var listed = false
 
   var body: some View {
-    // Read again once the car's list came.
-    let sounds = listed ? QuickSounds.shared.shown(session) : QuickSounds.shared.kept(session) ?? []
+    let sounds = QuickSounds.shared.shown(session)
     Card {
       HStack {
         CardTitle(title: "Quick sounds outside", systemImage: "speaker.wave.3.fill")
@@ -455,54 +460,11 @@ private struct QuickSoundsCard: View {
         Button("All") { router.open(.sounds) }.font(.footnote.weight(.semibold))
       }
       if sounds.isEmpty {
-        InfoNote(text: "Hold a sound in Outside speaker to keep it here.", symbol: "star")
+        InfoNote(text: "Hold a sound in Sounds outside to keep it here.", symbol: "star")
       } else {
         QuickSoundsRow(sounds: sounds)
       }
     }
-    .task {
-      if QuickSounds.shared.kept(session) == nil, PageCache.get("sounds", session) == nil,
-        let answer = try? await session.request("sounds.list")
-      {
-        PageCache.put("sounds", answer, session)
-      }
-      withAnimation(.dSmooth) { listed = true }
-    }
-  }
-}
-
-/// On Home: the way to Talk, and the sounds somebody chose to keep at hand. Asks the car for nothing.
-struct TalkCard: View {
-  @Environment(Session.self) private var session
-  @Environment(Router.self) private var router
-
-  var body: some View {
-    let talks = Page.talk.permitted(session)
-    let sounds = session.can("sounds") ? QuickSounds.shared.kept(session) ?? [] : []
-    if talks || !sounds.isEmpty {
-      Card {
-        if talks {
-          Button { router.open(.talk) } label: {
-            HStack(spacing: 12) {
-              Image(systemName: "mic.fill").font(.system(size: 20, weight: .semibold)).foregroundStyle(.white)
-                .frame(width: 46, height: 46).background(Circle().fill(Page.talk.vivid.gradient))
-              VStack(alignment: .leading, spacing: 2) {
-                Text("Talk").font(.headline).foregroundStyle(Color.dText)
-                Text(Page.talk.note(files: true)).font(.caption).foregroundStyle(Color.dMuted)
-              }
-              Spacer(minLength: 0)
-              Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Color.dMuted)
-            }
-            .contentShape(Rectangle())
-          }
-          .buttonStyle(PressableStyle(scale: 0.98))
-          .accessibilityElement(children: .combine)
-        } else {
-          CardTitle(title: "Quick sounds outside", systemImage: "speaker.wave.3.fill")
-        }
-        if !sounds.isEmpty { QuickSoundsRow(sounds: sounds) }
-      }
-      .transition(.dArrive)
-    }
+    .task { await QuickSounds.shared.load(session) }
   }
 }

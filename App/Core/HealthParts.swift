@@ -191,7 +191,7 @@ struct FaultCode: Equatable, Identifiable {
   struct Manual: Equatable {
     let text: String
     let original: String?
-    /// exact, same or variant
+    /// unit, inferred, exact, same or variant
     let sure: String
     let source: String
   }
@@ -211,6 +211,8 @@ struct FaultCode: Equatable, Identifiable {
   let since: Date?
   /// Only for one that came back: the last read that had it.
   let before: Date?
+  /// A contact that failed just after the car started, when units are still waking up.
+  let early: Bool
   /// The story of the report that tells it; nil when it stands alone.
   let story: String?
   let failure: String?
@@ -242,6 +244,7 @@ struct FaultCode: Equatable, Identifiable {
     trend = row.choice("trend", .first)
     since = row.when("since")
     before = row.when("before")
+    early = row.flag("early")
     story = row.words("story")
     failure = row.words("failure")
     status = row.words("status")
@@ -260,7 +263,7 @@ struct FaultReport: Equatable {
   struct Units: Equatable { let total: Int, answered: Int, clean: Int, silent: Int, notAsked: Int }
   /// Codes with one harmless cause, told once.
   struct Story: Equatable, Identifiable {
-    /// contact or mobile
+    /// restart, rear, contact, mobile, or one this app does not know
     let id: String
     let state: FaultState
     let title: String, words: String, cause: String, advice: String
@@ -481,15 +484,12 @@ struct FaultReport: Equatable {
     var state = HealthState.unread
     var at: Date?
     var lines = [HealthLine]()
-    /// How far two of the lines can be trusted.
-    var note: String?
     var modules = [Module]()
     init() {}
     init(_ row: Row) {
       state = row.choice("state", .unread)
       at = row.when("at")
       lines = row.named("lines", HealthLimit.lines, HealthLine.init)
-      note = row.words("note")
       modules = row.named("modules", HealthLimit.lines) { one in HealthLine(one).map { Module(line: $0, low: one.num("low"), high: one.num("high")) } }
     }
   }
@@ -667,11 +667,62 @@ struct FaultReport: Equatable {
     let level: Level
     let title: String, detail: String, note: String
   }
+  /// Where the energy goes now. Power in kW; what is nil the car did not give.
+  struct Flow: Equatable {
+    enum Mode: String { case off, standing, electric, braking, generating, direct, idling, charging }
+    struct Engine: Equatable { let rpm: Double?, litres: Double? }
+    var state = HealthState.unread
+    var mode: Mode?
+    var title = "", detail = ""
+    /// It gives above 0 and is charged below.
+    var battery: Double?
+    /// It drives above 0 and gives back below.
+    var motor: Double?
+    var climate: Double?, aux: Double?
+    /// What the engine's generator makes, about.
+    var made: Double?
+    /// nil while it is stopped.
+    var engine: Engine?
+    var slope: Double?
+    init() {}
+    init(_ row: Row) {
+      func kilowatts(_ key: String) -> Double? { row.num(key).flatMap { abs($0) < 2000 ? $0 : nil } }
+      state = row.choice("state", .unread)
+      mode = Mode(rawValue: row.str("mode"))
+      title = row.say("title")
+      detail = row.say("detail")
+      battery = kilowatts("battery")
+      motor = kilowatts("motor")
+      climate = kilowatts("climate")
+      aux = kilowatts("aux")
+      made = kilowatts("made")
+      engine = row.object("engine").map { Engine(rpm: $0.num("rpm"), litres: $0.num("litres")) }
+      slope = row.num("slope")
+    }
+
+    /// Less than this is noise: nothing visibly flows.
+    static let some = 0.15
+    /// Which way energy moves between two parts: 1 there, -1 back, 0 not at all.
+    enum Path: CaseIterable { case batteryMotor, engineBattery, engineWheels, batteryClimate, batteryAux }
+    func way(_ path: Path) -> Int {
+      func sign(_ value: Double?) -> Int { value.map { $0 > Self.some ? 1 : $0 < -Self.some ? -1 : 0 } ?? 0 }
+      switch path {
+      case .batteryMotor: return sign(motor)
+      case .engineBattery: return mode == .generating || (mode == .direct && sign(battery) < 0) ? 1 : 0
+      case .engineWheels: return mode == .direct ? 1 : 0
+      case .batteryClimate: return max(0, sign(climate))
+      case .batteryAux: return max(0, sign(aux))
+      }
+    }
+  }
   /// The front motor and the high-voltage system.
   struct Motor: Equatable {
     var state = HealthState.unread
-    var motor: Double?, inverter: Double?, bus: Double?
-    /// How far the values were checked.
+    /// The voltage the motor gets, and the battery's own.
+    var motor: Double?, inverter: Double?, bus: Double?, pack: Double?
+    /// A booster lifts the motor's voltage above the battery's: normal at speed.
+    var boost = false
+    /// What this car's drives have shown as usual.
     var note: String?
     var insulation: Insulation?
     var raw = [HealthLine]()
@@ -681,6 +732,8 @@ struct FaultReport: Equatable {
       motor = row.num("motor")
       inverter = row.num("inverter")
       bus = row.num("bus")
+      pack = row.num("pack")
+      boost = row.flag("boost")
       note = row.words("note")
       insulation = row.object("insulation").flatMap { one in
         one.words("title").map { Insulation(level: one.choice("level", .unknown), title: $0, detail: one.say("detail"), note: one.say("note")) }
@@ -697,11 +750,14 @@ struct FaultReport: Equatable {
   private(set) var readiness: Readiness?
   private(set) var results: Results?
   private(set) var more = [HealthLine]()
+  /// What only a workshop can use.
+  private(set) var raw = [HealthLine]()
+  private(set) var flow = Flow()
   private(set) var motor = Motor()
   private(set) var motorAt: Date?
   /// When a new motor reading last came, by this phone's clock.
   private(set) var motorHeard: Date?
-  /// A reading comes every 3 seconds; after this long without one they are no longer live.
+  /// A reading comes about every second; after this long without one they are no longer live.
   static let live = 12.0
 
   func heardMotor(_ now: Date) { motorHeard = now }
@@ -743,6 +799,14 @@ struct FaultReport: Equatable {
     if has("more") {
       let next = row.named("more", HealthLimit.lines, HealthLine.init)
       if more != next { more = next }
+    }
+    if has("raw") {
+      let next = row.named("raw", HealthLimit.lines, HealthLine.init)
+      if raw != next { raw = next }
+    }
+    if has("flow") {
+      let next = Flow(row.obj("flow"))
+      if flow != next { flow = next }
     }
     if has("motor") {
       let next = Motor(row.obj("motor"))

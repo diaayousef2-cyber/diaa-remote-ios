@@ -1,17 +1,18 @@
-import Charts
-import MapKit
 import SwiftUI
 
+/// The car's trips: a period as a road with its figures, all its trips, places and settings.
 struct TripsPage: View {
   private enum Part: String, CaseIterable {
-    case drives = "Drives"
+    case overview = "Overview"
+    case trips = "All trips"
     case places = "Places"
     case settings = "Settings"
   }
 
   @Environment(Session.self) private var session
-  @State private var part = Part.drives
+  @State private var part = Part.overview
   @State private var open: Int?
+  @State private var picking = false
   private let model = TripsModel.shared
 
   var body: some View {
@@ -22,17 +23,22 @@ struct TripsPage: View {
         }
         .pickerStyle(.segmented)
         switch part {
-        case .drives: DrivesView(model: model, open: $open)
+        case .overview:
+          PeriodBar(model: model, picking: $picking)
+          TripHome(model: model, open: $open) { withAnimation(.dSmooth) { part = .trips } }
+        case .trips:
+          PeriodBar(model: model, picking: $picking)
+          TripList(model: model, open: $open)
         case .places: PlacesView(model: model)
         case .settings: TripSettingsView()
         }
       }
-      .pageColumn()
+      .pageColumn(1000)
       .animation(.dSmooth, value: part)
     }
     .refreshable {
       switch part {
-      case .drives: await model.load(session, force: true)
+      case .overview, .trips: await model.load(session, force: true)
       case .places: await model.loadPlaces(session, force: true)
       case .settings: break
       }
@@ -41,373 +47,167 @@ struct TripsPage: View {
     .pageBackground()
     .navigationTitle("Trips")
     .navigationDestination(item: $open) { id in TripDetailPage(id: id, model: model) }
+    .sheet(isPresented: $picking) { TripDatesSheet(model: model) }
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
-        if part == .drives && !model.trips.isEmpty {
-          ExportLink(title: "Export", item: export)
-        }
+        if part == .trips && !model.trips.isEmpty { ExportLink(title: "Export the loaded trips", item: export) }
       }
     }
-    .onAppear { model.use(session) }
+    .task(id: session.online) {
+      await model.load(session)
+      if model.range.isEmpty { await model.loadRange(session) }
+    }
     #if DEBUG
+      .task {
+        if Demo.show.hasPrefix("list") { part = .trips }
+        if Demo.show == "dates" {
+          try? await Task.sleep(for: .seconds(1))
+          picking = true
+        }
+        if Demo.show.hasPrefix("range") {
+          let today = TripDay.of(Date())
+          model.choose(TripQuery(from: today - 75, to: today - 12), session)
+        }
+        if Demo.show.hasPrefix("year") { model.choose(TripQuery(.year), session) }
+        if Demo.show.hasPrefix("week") { model.choose(TripQuery(.week), session) }
+      }
       .onChange(of: model.trips.count) { _, count in
-        if let id = Demo.after("trip").flatMap(Int.init), count > 0 { open = id }
+        guard let id = Demo.after("trip"), count > 0, open == nil else { return }
+        // "far" is the long one that burned fuel.
+        open = Int(id) ?? model.trips.first { ($0.km ?? 0) > 100 }?.id ?? model.trips.first { !$0.parked }?.id
       }
     #endif
   }
 
   private var export: ExportText {
-    let rows = model.trips.map(\.row)
+    let rows = model.trips.map { $0.row.filter { $0.key != "outline" } }
     return ExportText(name: "Trips " + Words.wire(Date(), "yyyy-MM-dd"), csv: true) { csv(rows) }
   }
 }
 
-// MARK: - Drives
-
-private struct DrivesView: View {
-  @Environment(Session.self) private var session
-  @Bindable var model: TripsModel
-  @Binding var open: Int?
-  @State private var search = ""
-  @State private var day: Date?
-  @State private var facts = TripFacts([])
-
-  private func shown(_ day: TripFacts.Day) -> [Trip] {
-    guard !search.isEmpty else { return day.trips }
-    return day.trips.filter { trip in
-      [trip.from, trip.to, trip.row.str("note")].contains { $0.localizedCaseInsensitiveContains(search) }
-    }
-  }
-
-  var body: some View {
-    PeriodBar(model: model)
-      .onAppear { facts = TripFacts(model.trips) }
-      .onChange(of: model.period) { _, _ in day = nil }
-      .onChange(of: model.anchor) { _, _ in day = nil }
-      .onChange(of: model.trips.map(\.id)) { _, _ in facts = TripFacts(model.trips) }
-      .task(id: "\(model.period.rawValue) \(model.anchor.timeIntervalSince1970) \(session.online)") {
-        await model.load(session)
-        if model.range.isEmpty { await model.loadRange(session) }
-      }
-    if case .failed(let why) = model.state {
-      RetryNote(message: why) { Task { await model.load(session, force: true) } }
-    }
-    if let live = model.live {
-      LiveTripCard(trip: live).transition(.dArrive)
-    }
-    if model.trips.isEmpty {
-      if model.state == .ready {
-        EmptyNote("No drives", systemImage: "road.lanes", message: "Nothing was recorded in this period.")
-      } else if model.state == .loading || model.state == .idle {
-        SkeletonGrid(count: 4, height: 84)
-        SkeletonRows(count: 5)
-      }
-    } else {
-      if !model.totals.isEmpty { PeriodHero(totals: model.totals, facts: facts, partial: model.canGoOn) }
-      DriveCalendar(
-        facts: facts, period: model.period, anchor: model.anchor, partial: model.canGoOn, day: $day)
-      TripCharts(trips: model.trips, partial: model.canGoOn) { open = $0 }
-      if !model.range.isEmpty { RangeCard(range: model.range) }
-      SearchField(prompt: "Search the loaded drives", text: $search)
-      ForEach(facts.days.filter { day == nil || $0.id == day }) { group in
-        let trips = shown(group)
-        if !trips.isEmpty { DayHeader(day: group, unfinished: model.canGoOn && group.id == facts.days.last?.id) }
-        ForEach(trips) { trip in entry(trip) }
-      }
-      if model.canGoOn {
-        MoreRows(state: model.moreState) { Task { await model.more(session) } }.id(model.trips.count)
-      }
-    }
-  }
-
-  @ViewBuilder private func entry(_ trip: Trip) -> some View {
-    Button { open = trip.id } label: {
-      if trip.parked {
-        ParkedLine(trip: trip)
-      } else {
-        TripCard(trip: trip, facts: facts, detail: model.details[trip.id])
-      }
-    }
-    .buttonStyle(PressableStyle(scale: 0.98))
-    .disabled(trip.id <= 0)
-  }
-}
-
+/// Which days: a week, a month, a year, all of them, or any two dates.
 private struct PeriodBar: View {
-  @Bindable var model: TripsModel
-  @State private var picking = false
+  let model: TripsModel
+  @Binding var picking: Bool
+  @Environment(Session.self) private var session
 
   var body: some View {
+    let kinds: [TripQuery.Kind] = TripQuery.Kind.allCases
     VStack(spacing: 10) {
-      ChipPicker(options: TripPeriod.allCases.map { ($0, $0.title) }, selection: $model.period)
-      if model.period != .all {
-        HStack {
-          Button("Earlier", systemImage: "chevron.left") { move(-1) }
-          Button { picking = true } label: {
-            HStack(spacing: 8) {
-              Text(caption).font(.headline).foregroundStyle(Color.dText).contentTransition(.numericText())
-              Image(systemName: "calendar").font(.subheadline.weight(.semibold)).foregroundStyle(Color.dAccent)
-            }
-            .frame(maxWidth: .infinity, minHeight: 40).contentShape(Rectangle())
+      ChipPicker(
+        options: kinds.map { ($0, $0.title) },
+        selection: Binding(
+          get: { model.query.kind }, set: { kind in if kind == .custom { picking = true } else { model.choose(TripQuery(kind), session) } }))
+      HStack(spacing: 8) {
+        arrow("Earlier", "chevron.left", -1)
+        Button { picking = true } label: {
+          HStack(spacing: 8) {
+            Text(caption).font(.headline).foregroundStyle(Color.dText).contentTransition(.numericText()).lineLimit(1).minimumScaleFactor(0.7)
+            Image(systemName: "calendar").font(.subheadline.weight(.semibold)).foregroundStyle(Color.dAccent)
           }
-          .buttonStyle(PressableStyle())
-          .accessibilityHint("Chooses another date")
-          .popover(isPresented: $picking) {
-            DatePicker("Date", selection: $model.anchor, in: ...Date(), displayedComponents: .date)
-              .datePickerStyle(.graphical).labelsHidden()
-              .frame(width: 320).padding(12)
-              .presentationCompactAdaptation(.popover)
-          }
-          Button("Later", systemImage: "chevron.right") { move(1) }.disabled(isNow)
+          .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
         }
-        .labelStyle(.iconOnly).buttonStyle(PillButtonStyle())
-        .transition(.dArrive)
+        .buttonStyle(PressableStyle())
+        .accessibilityHint("Chooses other dates")
+        arrow("Later", "chevron.right", 1)
       }
+      .animation(.dSmooth, value: caption)
     }
-    .animation(.dSmooth, value: model.period)
-    .onChange(of: model.anchor) { _, _ in picking = false }
+    .shimmer(model.state == .loading && model.shown != model.query)
   }
 
-  private var isNow: Bool {
-    guard let unit = model.period.component else { return true }
-    return Calendar.current.isDate(model.anchor, equalTo: Date(), toGranularity: unit)
+  private func arrow(_ title: String, _ symbol: String, _ way: Int) -> some View {
+    let next: TripQuery? = model.neighbour(way)
+    return Button(title, systemImage: symbol) { if let next { model.choose(next, session) } }
+      .labelStyle(.iconOnly).buttonStyle(PillButtonStyle()).disabled(next == nil)
   }
 
   private var caption: String {
-    switch model.period {
-    case .week:
-      guard let week = Calendar.current.dateInterval(of: .weekOfYear, for: model.anchor) else { return "" }
-      return (week.start..<week.end.addingTimeInterval(-60)).formatted(.interval.day().month(.abbreviated))
-    case .month: return model.anchor.formatted(.dateTime.month(.wide).year())
-    case .year: return model.anchor.formatted(.dateTime.year())
-    case .all: return ""
-    }
-  }
-
-  private func move(_ step: Int) {
-    guard let unit = model.period.component,
-      let next = Calendar.current.date(byAdding: unit, value: step, to: model.anchor)
-    else { return }
-    withAnimation(.dSmooth) { model.anchor = min(next, Date()) }
+    guard let stats = model.stats, model.shown == model.query else { return "Reading" }
+    if model.query.kind == .all { return "Since " + (stats.first ?? stats.from).date.formatted(.dateTime.day().month(.abbreviated).year()) }
+    return TripWords.span(stats.from, stats.to, today: stats.today, kind: model.query.kind)
   }
 }
 
-private struct LiveTripCard: View {
-  let trip: Trip
-  var body: some View {
-    HStack(spacing: 14) {
-      if OutlineShape.fits(trip.outline) {
-        OutlineView(points: trip.outline, tint: .dSuccess).frame(width: 72, height: 72)
-          .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-      }
-      StatusDot(color: .dSuccess, pulsing: true, size: 10)
-      VStack(alignment: .leading, spacing: 3) {
-        Text("On the road now").font(.headline)
-        Text("Since " + trip.start.formatted(date: .omitted, time: .shortened)).font(.caption)
-          .foregroundStyle(Color.dMuted)
-      }
-      Spacer()
-      Text(Words.number(trip.km) + " km").font(.title3.weight(.semibold)).monospacedDigit()
-        .contentTransition(.numericText())
-    }
-    .foregroundStyle(Color.dText)
-    .padding(16).cardSurface(tint: .dSuccess)
-    .accessibilityElement(children: .combine)
-  }
-}
+// MARK: - All trips
 
-struct RangeCard: View {
-  let range: Row
+private struct TripList: View {
+  let model: TripsModel
+  @Binding var open: Int?
+  @Environment(Session.self) private var session
+  @State private var search = ""
 
-  private func km(_ key: String) -> Double? { range.num("trips:range-" + key) }
-
-  var body: some View {
-    if let total = km("total") ?? km("electric") {
-      Card("Range from your own driving", systemImage: "location.north.line") {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-          Text(Words.number(total, 0)).font(.system(size: 40, weight: .bold, design: .rounded))
-            .monospacedDigit()
-          Text("km").foregroundStyle(Color.dMuted)
-          if let margin = km("margin") {
-            Text("± " + Words.number(margin, 0)).font(.subheadline).foregroundStyle(Color.dMuted)
-          }
-        }
-        if let electric = km("electric"), let fuel = km("fuel"), electric + fuel > 0 {
-          GeometryReader { proxy in
-            HStack(spacing: 3) {
-              Capsule().fill(Color.dElectric)
-                .frame(width: max(6, (proxy.size.width - 3) * electric / (electric + fuel)))
-              Capsule().fill(Color.dEngine)
-            }
-          }
-          .frame(height: 10)
-          .accessibilityHidden(true)
-          HStack {
-            Label(Words.number(electric, 0) + " km electric", systemImage: "bolt.fill")
-              .foregroundStyle(Color.dElectric)
-            Spacer()
-            Label(Words.number(fuel, 0) + " km fuel", systemImage: "fuelpump.fill")
-              .foregroundStyle(Color.dEngine)
-          }
-          .font(.caption.weight(.medium))
-        }
-      }
-      .transition(.dArrive)
-    }
-  }
-}
-
-// MARK: - Charts
-
-private struct TripCharts: View {
-  private enum Measure: String, CaseIterable {
-    case distance, consumption, cost
-    var title: String {
-      switch self {
-      case .distance: return "Distance"
-      case .consumption: return "Consumption"
-      case .cost: return "Cost"
-      }
-    }
+  private struct Group: Identifiable {
+    let id: String
+    var trips: [Trip]
   }
 
-  private struct Bar: Identifiable {
-    let id: Int          // place in the chart, oldest first
-    let trip: Trip
-    let value: Double
-  }
-
-  let trips: [Trip]
-  let partial: Bool
-  let open: (Int) -> Void
-  @State private var measure = Measure.distance
-  @State private var selected: Int?
-  @State private var kept: Int?
-
-  private var bars: [Bar] {
-    let drives = trips.filter { !$0.parked }.prefix(60).reversed()
-    var out = [Bar]()
-    for trip in drives {
-      let value: Double?
-      switch measure {
-      case .distance: value = trip.km
-      case .consumption: value = trip.consumption
-      case .cost: value = trip.cost
-      }
-      if let value { out.append(Bar(id: out.count, trip: trip, value: value)) }
+  /// In the car's order, a day after the other.
+  private var groups: [Group] {
+    var out: [Group] = []
+    for trip in model.trips {
+      if !search.isEmpty, ![trip.from, trip.to].contains(where: { $0.localizedCaseInsensitiveContains(search) }) { continue }
+      let day: String = trip.row.str("day")
+      if out.last?.id == day { out[out.count - 1].trips.append(trip) } else { out.append(Group(id: day, trips: [trip])) }
     }
     return out
   }
 
-  private var tint: Color {
-    switch measure {
-    case .distance: return .dAccent
-    case .consumption: return .dBlue
-    case .cost: return .dPurple
-    }
-  }
-
-  private func words(_ bar: Bar) -> String {
-    switch measure {
-    case .distance: return Words.number(bar.value) + " km"
-    case .consumption: return Words.number(bar.value) + " kWh/100 km"
-    case .cost: return Words.money(bar.value, bar.trip.currency)
-    }
-  }
-
   var body: some View {
-    let bars = bars
-    let chosen = kept.flatMap { i in bars.first { $0.id == i } }
-    Card {
-      Picker("Chart", selection: $measure) {
-        ForEach(Measure.allCases, id: \.self) { item in Text(item.title).tag(item) }
+    let groups = groups
+    if case .failed(let why) = model.state { RetryNote(message: why) { Task { await model.load(session, force: true) } } }
+    if let live = model.live { LiveTripCard(trip: live) { open = live.id }.transition(.dArrive) }
+    if model.stats == nil {
+      if model.state == .loading || model.state == .idle { SkeletonRows(count: 6, height: 96) }
+    } else if model.trips.isEmpty {
+      EmptyNote("No trips", systemImage: "road.lanes", message: "Nothing was recorded on these days.")
+    } else {
+      SearchField(prompt: "Search the loaded trips", text: $search)
+      if groups.isEmpty { InfoNote(text: "None of the loaded trips has that place.", symbol: "magnifyingglass") }
+      ForEach(groups) { group in
+        TripDayHeader(
+          day: TripDay(group.id), today: model.stats?.today ?? TripDay.of(Date()), sums: model.days[group.id], currency: model.currency)
+        ForEach(group.trips) { trip in
+          Button { open = trip.id } label: {
+            if trip.parked { ParkedLine(trip: trip) } else { TripCard(trip: trip, usual: model.stats?.totals) }
+          }
+          .buttonStyle(PressableStyle(scale: 0.98))
+          .disabled(trip.id <= 0)
+        }
       }
-      .pickerStyle(.segmented)
-      header(bars, chosen)
-      if bars.isEmpty {
-        InfoNote(text: "Not enough data for this chart yet.").frame(height: 150)
-      } else {
-        chart(bars, chosen)
-      }
+      if model.canGoOn { MoreRows(state: model.moreState) { Task { await model.more(session) } }.id(model.trips.count) }
     }
-    .animation(.dSmooth, value: measure)
-    .onChange(of: measure) { _, _ in kept = nil }
-    .onChange(of: selected) { _, now in
-      guard let now, now != kept, bars.indices.contains(now) else { return }
-      kept = now
-      Haptic.select()
-    }
-  }
-
-  private func header(_ bars: [Bar], _ chosen: Bar?) -> some View {
-    HStack(alignment: .firstTextBaseline) {
-      VStack(alignment: .leading, spacing: 2) {
-        Text(chosen.map(words) ?? average(bars)).font(.title3.weight(.semibold)).monospacedDigit()
-          .contentTransition(.numericText())
-        Text(caption(bars, chosen))
-          .font(.caption).foregroundStyle(Color.dMuted)
-      }
-      Spacer()
-      if let chosen {
-        Button("Open", systemImage: "chevron.right") { open(chosen.trip.id) }
-          .buttonStyle(PillButtonStyle()).transition(.dMorph)
-      }
-    }
-    .animation(.dSnappy, value: chosen?.id)
-  }
-
-  private func caption(_ bars: [Bar], _ chosen: Bar?) -> String {
-    if let chosen { return chosen.trip.start.formatted(date: .abbreviated, time: .shortened) }
-    let whole = !partial && bars.count == trips.filter { !$0.parked }.count
-    return whole ? "Average per drive" : "Average of the last \(bars.count) drives"
-  }
-
-  private func average(_ bars: [Bar]) -> String {
-    guard let last = bars.last else { return "–" }
-    let mean = bars.map(\.value).reduce(0, +) / Double(bars.count)
-    return words(Bar(id: -1, trip: last.trip, value: mean))
-  }
-
-  private func chart(_ bars: [Bar], _ chosen: Bar?) -> some View {
-    let width: CGFloat = max(3, min(26, 230 / CGFloat(max(bars.count, 8))))
-    return Chart(bars) { bar in
-      let faint = chosen != nil && chosen?.id != bar.id
-      BarMark(x: .value("Drive", bar.id), y: .value(measure.title, bar.value), width: .fixed(width))
-        .cornerRadius(4)
-        .foregroundStyle(tint.opacity(faint ? 0.35 : 1))
-        .accessibilityLabel(bar.trip.start.formatted())
-        .accessibilityValue(words(bar))
-    }
-    .chartXAxis(.hidden)
-    .chartXScale(domain: -1...max(bars.count, 8))
-    .chartXSelection(value: $selected)
-    .chartYAxis {
-      AxisMarks(values: .automatic(desiredCount: 3)) { _ in
-        AxisGridLine().foregroundStyle(Color.dBorder.opacity(0.4))
-        AxisValueLabel().foregroundStyle(Color.dMuted)
-      }
-    }
-    .frame(height: 170)
   }
 }
 
-/// The outline of a drive, north up.
-struct RouteShape: Shape {
-  let segments: [[CLLocationCoordinate2D]]
+/// A day with everything driven on it, also when only some of its trips are loaded: the sums are the car's.
+struct TripDayHeader: View {
+  let day: TripDay?
+  let today: TripDay
+  let sums: TripSums?
+  let currency: String
 
-  func path(in rect: CGRect) -> Path {
-    var box = MKMapRect.null
-    let lines = segments.map { $0.map(MKMapPoint.init) }
-    for point in lines.joined() { box = box.union(MKMapRect(origin: point, size: MKMapSize())) }
-    var path = Path()
-    guard !box.isNull, box.width > 0 || box.height > 0 else { return path }
-    let scale = min(rect.width / max(1, box.width), rect.height / max(1, box.height))
-    let left = rect.midX - box.width * scale / 2
-    let top = rect.midY - box.height * scale / 2
-    for line in lines where line.count > 1 {
-      path.addLines(line.map { CGPoint(x: left + ($0.x - box.minX) * scale, y: top + ($0.y - box.minY) * scale) })
+  var body: some View {
+    VStack(alignment: .leading, spacing: 7) {
+      HStack(alignment: .firstTextBaseline, spacing: 8) {
+        Text(day.map { TripWords.day($0, today) } ?? "Another day").font(.headline).foregroundStyle(Color.dText)
+        Spacer(minLength: 0)
+        if let sums, sums.drives > 0 {
+          Text(sums.drives == 1 ? "1 drive" : "\(sums.drives) drives").font(.caption.weight(.medium)).foregroundStyle(Color.dMuted)
+        }
+      }
+      if let sums {
+        FlowLayout(spacing: 6) {
+          ForEach([TripMetric.distance, .fuel, .power, .cost]) { metric in
+            FactChip(text: metric.value(sums) == nil ? "– " + metric.unit("") : metric.words(metric.value(sums), currency), symbol: metric.symbol, tint: metric.tint)
+          }
+        }
+      }
     }
-    return path
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(.top, 14).padding(.horizontal, 2)
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(.isHeader)
   }
 }
 
@@ -424,7 +224,6 @@ private struct TripSettingsView: View {
       SettingField(key: "keep_parked", title: "Keep parked time", kind: .toggle,
         note: "Energy used while parked gets entries of its own."),
       SettingField(key: "name_places", title: "Name the places", kind: .toggle),
-      SettingField(key: "count_hold", title: "Count standing with the car on", kind: .toggle),
       SettingField(key: "join_minutes", title: "Join stops up to",
         kind: .number(0...240, step: 5, unit: " min"),
         note: "A shorter stop belongs to the same drive."),
@@ -436,6 +235,8 @@ private struct TripSettingsView: View {
       SettingField(key: "loss_pct", title: "Charging loss", kind: .number(0...40, step: 1, unit: "%")),
     ]),
     SettingSection(title: "Range", symbol: "location.north.line", fields: [
+      SettingField(key: "count_hold", title: "Count the battery hold", kind: .toggle,
+        note: "Electric driving then ends where the car holds its battery."),
       SettingField(key: "lowest_pct", title: "Battery left at the end",
         kind: .number(0...60, step: 1, unit: "%")),
       SettingField(key: "capacity_kwh", title: "Battery size", kind: .optional(unit: "kWh", hint: "Automatic")),
@@ -447,7 +248,7 @@ private struct TripSettingsView: View {
         ("offline", "Offline"),
       ])),
       SettingField(key: "route_color", title: "Route colour", kind: .choice([
-        ("speed", "By speed"), ("engine", "By engine use"), ("plain", "Plain"),
+        ("speed", "By speed"), ("use", "By consumption"), ("height", "By height"), ("engine", "By engine use"), ("plain", "Plain"),
       ])),
     ]),
   ]

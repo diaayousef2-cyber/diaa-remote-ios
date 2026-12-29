@@ -302,7 +302,7 @@ private struct DetailSheet: View {
   /// Parts worth a line: numbers, not on/off states.
   private var charted: [String] {
     let states: Set<String> = [
-      "state", "gear", "lock", "trunk", "hood", "roof", "charging", "hours", "minutes", "low", "high",
+      "state", "gear", "lock", "trunk", "hood", "roof", "charging", "limit", "to_limit", "to_full", "low", "high",
       "side", "fog", "rear_fog", "turn", "driver", "passenger", "rl", "rm", "rr", "heat_d", "vent_d",
       "heat_p", "vent_p", "wheel", "ac",
     ]

@@ -14,6 +14,10 @@ import Observation
   let signals = SignalModel()
   let health = HealthModel()
   let voice = VoiceModel()
+  let sounds = SoundModel()
+  let places = PlaceModel()
+  let home = HomeStore()
+  let homeData = HomeData()
 
   private(set) var connection = Connection.offline
   private(set) var car: Car?
@@ -27,6 +31,8 @@ import Observation
       if viewOnly != now, !allowed.isEmpty { viewOnly = now }
     }
   }
+  /// What this link could do if the owner's switch in the car were on.
+  private(set) var off = Set<String>()
   /// The owner lets nobody control the car's screen from afar: it is only shown.
   private(set) var viewOnly = false
   private(set) var canStream = false
@@ -115,6 +121,10 @@ import Observation
     signals.attach(self)
     health.attach(self)
     voice.attach(self)
+    sounds.attach(self)
+    places.attach(self)
+    home.attach(self)
+    homeData.attach(self)
     commands.attach(self)
     services.wifi.onPath = { [weak self] in self?.pathChanged($0) }
     services.wifi.onServices = { [weak self] in self?.heard($0) }
@@ -127,6 +137,8 @@ import Observation
   var kind: LinkKind? { line?.kind }
 
   func can(_ capability: String) -> Bool { allowed.contains(capability) && (capability != "cameras" || canStream) }
+  /// It can be used here, or could be with the owner's switch on.
+  func offers(_ capability: String) -> Bool { can(capability) || off.contains(capability) }
 
   // MARK: the app's life
 
@@ -152,6 +164,8 @@ import Observation
       measure()
       return
     }
+    home.save()
+    homeData.save()
     end()
     login?.cancel()
     login = nil
@@ -484,7 +498,7 @@ import Observation
     saveCars()
     companion.forget(id)
     if car?.id == id { show(nil) }
-    for file in Panel.files(id) + [Self.placeFile(id), SceneStore.file(id), SignalModel.file(id)] { services.storage.write(file, nil) }
+    for file in Panel.files(id) + [Self.placeFile(id), SceneStore.file(id), SignalModel.file(id), HomeStore.file(id), HomeData.file(id)] { services.storage.write(file, nil) }
     listFound()
   }
 
@@ -517,6 +531,8 @@ import Observation
     scenes.open(car: id)
     signals.open(car: id)
     health.open(car: id)
+    home.open(car: id)
+    homeData.open(car: id)
     guard other else { return }
     charge.forget()
     place = next.flatMap { services.storage.read(Self.placeFile($0.id)) }
@@ -549,6 +565,7 @@ import Observation
     show(car)
     keep(car)
     allowed = next.allowed
+    off = Set(welcome.texts("off"))
     canStream = next.video
     carVersion = login.hello.str("version")
     connection = .online(next.kind)
@@ -562,6 +579,8 @@ import Observation
       signals.end()
       health.end()
       voice.end()
+      sounds.end()
+      places.end()
       leave(previous)
     }
     next.transport.router = next.video ? video.router : nil
@@ -577,6 +596,8 @@ import Observation
     companion.begin()
     signals.begin()
     health.begin()
+    places.begin()
+    homeData.begin()
     askPlace()
     measure()
     if next.kind == .bluetooth { seekWifi() } else { learnRadio(welcome.obj("links")) }
@@ -670,7 +691,11 @@ import Observation
     signals.end()
     health.end()
     voice.end()
+    sounds.end()
+    places.end()
+    homeData.end()
     if !allowed.isEmpty { allowed = [] }
+    if !off.isEmpty { off = [] }
     if canStream { canStream = false }
     if roundTrip != nil { roundTrip = nil }
     if unsure, active { toast("The connection ended before the car confirmed. Check the car before repeating it.", .warning) }
@@ -771,12 +796,16 @@ import Observation
     case "stream": return canStream ? nil : unavailable
     case "clipboard": needed = type.hasPrefix("clipboard.file") ? "textFiles" : "clipboard"
     case "files", "capture": needed = "files"
-    case "talk", "listen": return type.hasSuffix(".stop") || allowed.contains(family) ? nil : unavailable
-    case "trips", "logs", "automations", "restart", "weather", "signals", "backup": needed = family
+    case "talk", "listen": return type.hasSuffix(".stop") || allowed.contains(family) ? nil : missing(family)
+    case "trips", "logs", "automations", "restart", "weather", "signals", "backup", "sounds", "location": needed = family
     case "health": needed = type == "health.watch" ? "health" : "diagnostics"
     default: return nil
     }
-    return allowed.contains(needed) && (!picture || canStream) ? nil : unavailable
+    return allowed.contains(needed) && (!picture || canStream) ? nil : missing(needed)
+  }
+
+  private func missing(_ name: String) -> RemoteError {
+    off.contains(name) ? RemoteError(code: "off", message: OwnerSwitch.line(name)) : unavailable
   }
 
   private var unavailable: RemoteError {
@@ -810,12 +839,18 @@ import Observation
     case "signals.values": signals.read(row)
     case "health.data": health.event(row)
     case "talk.ended", "listen.ended": voice.event(row)
+    case "sounds.ended": sounds.event(row)
+    case "location.opened": places.event(row)
     case "allows.changed":
-      let now = Set(row.texts("allows"))
+      let now = Set(row.texts("allows")), closed = Set(row.texts("off"))
+      if off != closed { off = closed }
       guard now != allowed else { return }
       allowed = now
       voice.allowedChanged()
       health.allowedChanged()
+      sounds.allowedChanged()
+      places.begin()
+      homeData.begin()
     case "links.changed":
       guard var car else { return }
       learn(row.obj("links"), &car)

@@ -12,7 +12,7 @@ struct Destination: Codable, Identifiable, Equatable {
 
   var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: lat, longitude: lon) }
 
-  /// The car recognises this as a Google Maps link; dot decimals in every language.
+  /// For sharing with others; dot decimals in every language.
   var link: String {
     "https://www.google.com/maps/dir/?api=1&destination=" + Self.pair(lat, lon)
   }
@@ -114,17 +114,16 @@ struct Destination: Codable, Identifiable, Equatable {
   }
 }
 
-/// Finds a place and hands it to the car's navigation.
+/// Finds a place and opens it on the car's map.
 struct DestinationPage: View {
-  private enum Sending: Equatable { case no, waiting, done }
-
   @Environment(Session.self) private var session
   @State private var text = ""
   @State private var place: Destination?
   @State private var pasted: String?
   @State private var position = MapCameraPosition.automatic
   @State private var region: MKCoordinateRegion?
-  @State private var sending = Sending.no
+  /// The sending that belongs to the place shown.
+  @State private var item = ""
   @State private var resolving = false
   @State private var framed = false
   private let model = DestinationModel.shared
@@ -146,24 +145,19 @@ struct DestinationPage: View {
       if Destination.parse(text) != nil { try? await Task.sleep(for: .milliseconds(700)) }
       if !Task.isCancelled { typed(text) }
     }
-    .task(id: sending) {
-      guard sending == .waiting else { return }
-      try? await Task.sleep(for: .seconds(12))
-      guard !Task.isCancelled, sending == .waiting, session.online else { return }
-      sending = .no
-      session.toast("The car has not taken it yet. Try again.", .warning)
-    }
-    .onChange(of: waitingInQueue) { _, waits in
-      if !waits && sending == .waiting {
-        sending = .done
-        Haptic.success()
+    .tellsOfPlaces()
+    .onChange(of: sent?.state) { _, now in
+      switch now {
+      case .opened?, .waiting?: Haptic.success()
+      case .notUnderstood?, .noApp?, .offline?, .refused?: Haptic.warning()
+      default: break
       }
     }
   }
 
-  private var waitingInQueue: Bool {
-    session.companion.queued.contains(session.car?.id ?? "")
-  }
+  /// What became of it, once it was sent.
+  private var sent: PlaceModel.Sent? { session.places.last.flatMap { $0.id == item ? $0 : nil } }
+  private var waits: Bool { sent.map { !$0.state.over } ?? false }
 
   // MARK: Map
 
@@ -191,12 +185,12 @@ struct DestinationPage: View {
         LongPressGesture(minimumDuration: 0.45)
           .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .local))
           .onChanged { value in
-            if case .second(true, let drag?) = value, sending != .waiting {
+            if case .second(true, let drag?) = value, !waits {
               drop(at: proxy.convert(drag.startLocation, from: .local))
             }
           }
           .onEnded { value in
-            if case .second(true, let drag?) = value, sending != .waiting {
+            if case .second(true, let drag?) = value, !waits {
               drop(at: proxy.convert(drag.startLocation, from: .local))
             }
           })
@@ -247,7 +241,7 @@ struct DestinationPage: View {
     UIApplication.shared.sendAction(
       #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     pasted = link
-    sending = .no
+    item = ""
     place = new
     if move { withAnimation(.dGentle) { position = Self.near(new.coordinate, 0.02) } }
   }
@@ -293,12 +287,13 @@ struct DestinationPage: View {
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
     if trimmed.contains("://") {
       if place == nil || pasted != trimmed {
-        Button {
-          send(trimmed)
-        } label: {
-          line("Send this link to the car", trimmed, "link")
+        if MapLink.isPlace(trimmed) {
+          Button { send(trimmed) } label: { line("Open this link on the car", trimmed, "link") }
+            .buttonStyle(PressableStyle()).disabled(waits)
+          if let sent { SentPlace(sent: sent).padding(.horizontal, 6).padding(.bottom, 6) }
+        } else {
+          line("This link is no map's link", trimmed, "questionmark.circle")
         }
-        .buttonStyle(PressableStyle())
       }
     } else if model.suggestions.isEmpty {
       if model.searching { line("Searching", "", "magnifyingglass").shimmer(true) }
@@ -387,50 +382,37 @@ struct DestinationPage: View {
       HStack(spacing: 10) {
         Button {
           model.remember(place)
-          send(pasted ?? place.link)
+          Haptic.tap()
+          if let pasted { session.places.send(text: pasted) } else { session.places.send(lat: place.lat, lon: place.lon, name: place.name) }
+          item = session.places.last?.id ?? ""
         } label: {
-          Label(sendTitle, systemImage: sending == .done ? "checkmark" : "paperplane.fill")
-            .contentTransition(.symbolEffect(.replace))
-            .frame(maxWidth: .infinity)
+          Label(sent?.state.over == true ? "Open again" : "Open on the car", systemImage: "paperplane.fill").frame(maxWidth: .infinity)
         }
-        .buttonStyle(PillButtonStyle(prominent: true, tint: sending == .done ? .dSuccess : nil))
-        .shimmer(sending == .waiting)
-        .disabled(sending == .waiting || session.car == nil)
+        .buttonStyle(PillButtonStyle(prominent: true))
+        .shimmer(sent?.state == .sending)
+        .disabled(waits || session.car == nil || session.off.contains("location"))
         if let url = URL(string: place.link) {
           ShareLink(item: url) { Image(systemName: "square.and.arrow.up") }
             .buttonStyle(PillButtonStyle()).accessibilityLabel("Share")
         }
       }
-      if sending == .done {
-        InfoNote(text: "Tap the map prompt on the car's screen to open it.", symbol: "hand.tap")
-          .transition(.opacity)
-      } else if sending == .waiting && !session.online {
-        InfoNote(text: "Goes out as soon as the car is connected.", symbol: "clock")
+      if session.off.contains("location") {
+        InfoNote(text: OwnerSwitch.line("location"), symbol: "switch.2")
+      } else if let sent {
+        SentPlace(sent: sent).transition(.opacity)
       }
     }
     .padding(18)
     .glass(RoundedRectangle(cornerRadius: 26, style: .continuous))
     .frame(maxWidth: 560)
     .padding(12)
-    .animation(.dSmooth, value: sending)
+    .animation(.dSmooth, value: sent)
   }
 
-  private var sendTitle: String {
-    switch sending {
-    case .no: return "Send to the car"
-    case .waiting: return "Sending"
-    case .done: return "Sent to the car's clipboard"
-    }
-  }
-
+  /// A link whose place only the car can tell.
   private func send(_ link: String) {
-    guard let car = session.car?.id else {
-      session.toast("Connect to a car first", .warning)
-      return
-    }
     Haptic.tap()
-    session.companion.sendClipboard(link, car: car)
-    sending = .waiting
-    if place == nil { session.toast("Sending the link to the car's clipboard") }
+    session.places.send(text: link)
+    item = session.places.last?.id ?? ""
   }
 }

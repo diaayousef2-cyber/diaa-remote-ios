@@ -85,7 +85,7 @@ private struct CellsCard: View {
         waiting(battery.stream)
       }
       if battery.cells != nil, battery.stream.state == .failed { failed(battery.stream) }
-      Text("The battery sends these by itself every few seconds, in any gear. Cells are numbered as it counts them; where each one sits is not known.")
+      Text("The battery sends these by itself every few seconds. Cells are numbered as it counts them; where each one sits is not known.")
         .font(.caption).foregroundStyle(Color.dMuted).fixedSize(horizontal: false, vertical: true)
     }
     .animation(.dSmooth, value: battery.cells == nil)
@@ -380,9 +380,6 @@ private struct ControllerCard: View {
       }
       if controller.state == .ok {
         HealthLines(lines: controller.lines)
-        if let note = controller.note {
-          Text(note).font(.caption).foregroundStyle(Color.dMuted).fixedSize(horizontal: false, vertical: true)
-        }
         if !controller.modules.isEmpty {
           HealthFold("The \(controller.modules.count) modules") { ModuleBars(modules: controller.modules) }
         }
@@ -390,7 +387,7 @@ private struct ControllerCard: View {
         StateNote(state: controller.state, unread: "Capacity, lifetime totals, power limits and each module.", none: "The controller did not give this.")
       }
       ReadButton(title: controller.state == .ok ? "Read again" : "Read the controller", what: .battery)
-      Text("About 10 seconds, in P.").font(.caption).foregroundStyle(Color.dMuted)
+      Text("About 10 seconds.").font(.caption).foregroundStyle(Color.dMuted)
     }
   }
 }

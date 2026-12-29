@@ -113,9 +113,9 @@ final class FakeLink: Transport {
     _ = world.timers.after(0.01) { [weak self] in
       guard let self else { return }
       self.welcomed = true
-      var allows = ["controls", "status", "screen", "charging", "restart", "clipboard", "textFiles", "touch", "health"].filter { !self.world.withheld.contains($0) }
-      if self.kind == .wifi { allows += ["cameras", "trips", "logs", "automations", "files", "weather", "diagnostics", "signals", "backup", "talk", "listen"] }
-      var row: Row = ["type": "welcome", "allows": allows, "video": self.kind == .wifi, "links": self.world.links, "process": self.world.process, "boot": 1]
+      var allows = ["controls", "status", "screen", "charging", "restart", "clipboard", "textFiles", "touch", "health", "location", "overview"].filter { !self.world.withheld.contains($0) }
+      if self.kind == .wifi { allows += ["cameras", "trips", "logs", "automations", "files", "weather", "diagnostics", "signals", "backup", "talk", "listen", "sounds"].filter { !self.world.withheld.contains($0) } }
+      var row: Row = ["type": "welcome", "allows": allows, "off": Array(self.world.withheld).sorted(), "video": self.kind == .wifi, "links": self.world.links, "process": self.world.process, "boot": 1]
       if let id { row["re"] = id }
       self.say(row)
     }

@@ -8,8 +8,8 @@ struct LivePage: View {
   }
 
   @Environment(Session.self) private var session
+  @Environment(Router.self) private var router
   @Environment(\.scenePhase) private var scene
-  @Namespace private var space
   @State private var part = Part.screen
   @State private var full = false
   @State private var camera: CameraInfo?
@@ -18,46 +18,47 @@ struct LivePage: View {
   @State private var name = UUID().uuidString
   private let live = LiveModel.shared
 
-  /// What the owner shares; both while there is no link.
-  private var parts: [Part] {
-    let some = Part.allCases.filter { session.can($0 == .screen ? "screen" : "cameras") }
-    return some.isEmpty ? Part.allCases : some
+  private var now: Part { part }
+  /// Switched off by the owner: the part stays, and says where the switch is.
+  private var closed: String {
+    let name = part == .screen ? "screen" : "cameras"
+    return session.off.contains(name) ? OwnerSwitch.line(name) : ""
   }
-  private var now: Part { parts.contains(part) ? part : parts[0] }
 
   var body: some View {
     let now = now
     ScrollView {
       VStack(spacing: 16) {
-        if parts.count > 1 {
-          Picker("What to watch", selection: $part) {
-            ForEach(Part.allCases, id: \.self) { part in Text(part.rawValue).tag(part) }
-          }
-          .pickerStyle(.segmented)
-          .transition(.opacity)
+        Picker("What to watch", selection: $part) {
+          ForEach(Part.allCases, id: \.self) { part in Text(part.rawValue).tag(part) }
         }
-        if now == .screen {
-          ScreenPreview(live: live, space: space) { full = true }.transition(.opacity)
+        .pickerStyle(.segmented)
+        if !closed.isEmpty {
+          EmptyNote(now == .screen ? "The screen is not shared" : "The cameras are not shared", systemImage: "eye.slash", message: closed).transition(.opacity)
+        } else if now == .screen {
+          ScreenPreview(live: live) { full = true }.transition(.opacity)
         } else {
-          CameraGrid(live: live, space: space) { camera = $0 }.transition(.opacity)
+          CameraGrid(live: live) { camera = $0 }.transition(.opacity)
         }
       }
       .pageColumn(960)
       .animation(.dSmooth, value: now)
-      .animation(.dSmooth, value: parts)
+      .animation(.dSmooth, value: closed)
     }
     .refreshable { if now == .cameras { await live.loadCameras(force: true) } else { live.retry() } }
     .needsWiFi(session)
     .pageBackground()
     .navigationTitle("Live")
     .navigationBarTitleDisplayMode(.inline)
-    .fullScreenCover(isPresented: $full) {
-      ScreenFull(live: live).grows(from: "screen", in: space)
-    }
+    // No zoom out of the card here: that transition brings a gesture that drags the whole page along with a
+    // finger on the picture, and closes it.
+    .fullScreenCover(isPresented: $full) { ScreenFull(live: live) }
     .fullScreenCover(item: $camera) { camera in
-      CameraFull(live: live, start: camera).grows(from: camera.id, in: space)
+      CameraFull(live: live, start: camera)
     }
     .onAppear {
+      if router.camera { part = .cameras }
+      router.camera = false
       shown = true
       follow()
     }
@@ -81,13 +82,14 @@ struct LivePage: View {
       follow()
       if case .failed = session.video.phase, !now.subtracting(was).isDisjoint(with: ["screen", "cameras"]) { live.retry() }
     }
+    .onChange(of: session.off) { _, _ in follow() }
     .onChange(of: scene) { _, _ in follow() }
     .onChange(of: session.connection) { _, _ in follow() }
   }
 
   private func follow() {
     live.use(session)
-    if shown && scene != .background && now == .screen {
+    if shown && scene != .background && now == .screen && closed.isEmpty {
       live.show(name, .screen, size: 960)
     } else {
       live.hide(name)
@@ -98,7 +100,6 @@ struct LivePage: View {
 private struct ScreenPreview: View {
   @Environment(Session.self) private var session
   let live: LiveModel
-  let space: Namespace.ID
   let open: () -> Void
 
   var body: some View {
@@ -129,7 +130,6 @@ private struct ScreenPreview: View {
     }
     .clipShape(RoundedRectangle(cornerRadius: Metrics.radius, style: .continuous))
     .contentShape(Rectangle())
-    .growSource("screen", in: space)
     .shadow(color: .black.opacity(0.22), radius: 18, y: 8)
   }
 
@@ -185,7 +185,6 @@ struct RecordButton: View {
 
 private struct CameraGrid: View {
   let live: LiveModel
-  let space: Namespace.ID
   let open: (CameraInfo) -> Void
 
   var body: some View {
@@ -213,7 +212,6 @@ private struct CameraGrid: View {
         ForEach(Array(cameras.enumerated()), id: \.element.id) { i, camera in
           Button { open(camera) } label: { CameraCard(camera: camera, still: live.stills[camera.id]) }
             .buttonStyle(PressableStyle())
-            .growSource(camera.id, in: space)
             .appearStagger(i)
         }
       }

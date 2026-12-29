@@ -3,9 +3,9 @@ import SwiftUI
 /// What the car plays outside: a sound for each moment, a library to hear, and the voice while driving.
 struct SoundsPage: View {
   @Environment(Session.self) private var session
+  @Environment(Router.self) private var router
   @State private var groups: [SoundGroup] = []
   @State private var assigned: [String: String] = [:]
-  @State private var playing = ""
   @State private var state = LoadState.idle
   @State private var working = ""
   @State private var question: Question?
@@ -22,7 +22,15 @@ struct SoundsPage: View {
   var body: some View {
     ScrollView {
       LazyVStack(spacing: 14) {
-        OutsideSign(playing: name(playing)) { stop() }
+        if session.off.contains("sounds") { SwitchedOff(title: "Sounds are off", name: "sounds", symbol: "speaker.slash.fill") }
+        SoundDesk(name: name(session.sounds.playing))
+        if session.offers("talk") {
+          Button { router.open(.talk) } label: {
+            HealthRow(symbol: "megaphone.fill", tint: .dWarning, title: "Speak through the car", detail: "Your own voice on the same speaker")
+              .padding(.horizontal, 14).cardSurface()
+          }
+          .buttonStyle(PressableStyle(scale: 0.98))
+        }
         if case .failed(let why) = state { RetryNote(message: why) { Task { await load() } } }
         if groups.isEmpty {
           if state != .ready { SkeletonGrid(count: 6, height: 104) }
@@ -39,9 +47,15 @@ struct SoundsPage: View {
     .refreshable { await load() }
     .needsWiFi(session)
     .pageBackground()
-    .navigationTitle("Outside speaker")
+    .navigationTitle("Sounds outside")
     .asks($question)
-    .task(id: session.online) { await load() }
+    .task(id: session.can("sounds")) { await load() }
+    .onChange(of: session.sounds.problem) { _, why in
+      guard !why.isEmpty else { return }
+      Haptic.error()
+      session.toast(why, .error)
+      session.sounds.forgive()
+    }
   }
 
   private func name(_ sound: String) -> String {
@@ -86,9 +100,7 @@ struct SoundsPage: View {
     return VStack(alignment: .leading, spacing: 10) {
       CardTitle(title: group.name, systemImage: look?.symbol ?? "megaphone.fill", tint: look?.tint ?? .dPurple)
       ForEach(group.sounds) { sound in
-        SoundRow(sound: sound, tint: look?.tint ?? .dPurple, playing: playing == sound.id, used: assigned.values.contains(sound.id)) {
-          if playing == sound.id { stop() } else { ask(sound) }
-        }
+        SoundRow(sound: sound, tint: look?.tint ?? .dPurple, used: assigned.values.contains(sound.id)) { ask(sound) }
         .contextMenu {
           let kept = QuickSounds.shared.keeps(sound.id, session)
           Button(kept ? "Remove from quick sounds" : "Add to quick sounds", systemImage: kept ? "star.slash" : "star") {
@@ -104,33 +116,7 @@ struct SoundsPage: View {
   private func ask(_ sound: Sound) {
     question = Question(
       title: "Play “\(sound.name)” outside?", message: "Everybody near the car hears it.", button: "Play"
-    ) { play(sound) }
-  }
-
-  private func play(_ sound: Sound) {
-    Task { @MainActor in
-      do {
-        withAnimation(.dSmooth) { playing = sound.id }
-        _ = try await session.request("sounds.play", ["sound": sound.id])
-        // The car does not say when it ends: its list does.
-        try? await Task.sleep(for: .seconds(sound.loop ? 8 : 4))
-        await load()
-      } catch {
-        withAnimation(.dSmooth) { playing = "" }
-        Haptic.error()
-        session.toast(error.localizedDescription, .error)
-      }
-    }
-  }
-
-  private func stop() {
-    Haptic.tap()
-    Task { @MainActor in
-      do {
-        _ = try await session.request("sounds.stop")
-        withAnimation(.dSmooth) { playing = "" }
-      } catch { session.toast(error.localizedDescription, .error) }
-    }
+    ) { session.sounds.play(sound.id, inside: false) }
   }
 
   private func assign(_ event: String, _ sound: String) {
@@ -169,7 +155,6 @@ struct SoundsPage: View {
     withAnimation(.dSmooth) {
       groups = row.rows("groups").map(SoundGroup.init)
       assigned = Self.texts(row.obj("assigned"))
-      playing = row.str("playing")
     }
   }
 }
@@ -200,35 +185,53 @@ struct SoundGroup: Identifiable {
   }
 }
 
-/// The car with sound leaving it: this page is heard by others.
-private struct OutsideSign: View {
-  let playing: String
-  let stop: () -> Void
+/// The car with its sound, outside or in the cabin, the volume, and the way to stop it.
+private struct SoundDesk: View {
+  let name: String
+  @Environment(Session.self) private var session
+  @State private var volume = 55.0
 
   var body: some View {
-    let on: Bool = !playing.isEmpty
-    let tint: Color = on ? .dDanger : .dWarning
-    HStack(spacing: 14) {
-      ZStack {
-        SoundRings(active: on, tint: tint)
-        Image(systemName: "car.fill").font(.system(size: 26, weight: .semibold)).foregroundStyle(tint)
-      }
-      .frame(width: 84, height: 84)
-      .accessibilityHidden(true)
-      VStack(alignment: .leading, spacing: 4) {
-        Text(on ? "Playing outside" : "Heard outside the car").font(.headline).foregroundStyle(Color.dText)
-        Text(on ? playing : "Everybody near the car hears these sounds.").font(.subheadline)
-          .foregroundStyle(Color.dMuted).contentTransition(.opacity)
-      }
-      Spacer(minLength: 0)
-      if on {
-        Button("Stop", systemImage: "stop.fill", action: stop)
+    let model = session.sounds
+    let on: Bool = !model.playing.isEmpty
+    let tint: Color = !on ? .dWarning : model.inside ? .dBlue : .dDanger
+    VStack(spacing: 14) {
+      HStack(spacing: 14) {
+        ZStack {
+          SoundRings(active: on, tint: tint)
+          Image(systemName: "car.fill").font(.system(size: 26, weight: .semibold)).foregroundStyle(tint)
+        }
+        .frame(width: 84, height: 84)
+        .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 4) {
+          Text(!on ? "The car's outside speaker" : model.inside ? "Playing inside" : "Playing outside").font(.headline).foregroundStyle(Color.dText)
+          Text(on ? name : "Play one outside, or hear it first in the cabin.").font(.subheadline)
+            .foregroundStyle(Color.dMuted).contentTransition(.opacity)
+        }
+        Spacer(minLength: 0)
+        if on {
+          Button("Stop", systemImage: "stop.fill") {
+            Haptic.tap()
+            model.stop()
+          }
           .buttonStyle(PillButtonStyle(prominent: true, tint: .dDanger)).transition(.dMorph)
+        }
+      }
+      if model.volume != nil {
+        HStack(spacing: 12) {
+          Image(systemName: "speaker.fill").foregroundStyle(Color.dMuted)
+          Slider(value: $volume, in: 0...100) { Text("Volume") } onEditingChanged: { moving in if !moving { model.set(volume: Int(volume)) } }.tint(tint)
+          Text("\(Int(volume))%").font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Color.dMuted).frame(width: 42, alignment: .trailing)
+        }
+        .font(.footnote)
+        .transition(.dArrive)
       }
     }
     .padding(14)
     .cardSurface(tint: tint)
     .animation(.dSmooth, value: on)
+    .animation(.dSmooth, value: model.volume == nil)
+    .onChange(of: model.volume, initial: true) { _, now in if let now { volume = Double(now) } }
   }
 }
 
@@ -277,35 +280,46 @@ private struct MomentTile: View {
 private struct SoundRow: View {
   let sound: Sound
   let tint: Color
-  let playing: Bool
   let used: Bool
-  let act: () -> Void
+  let outside: () -> Void
+  @Environment(Session.self) private var session
 
   var body: some View {
+    let model = session.sounds
+    let playing: Bool = model.playing == sound.id
     HStack(spacing: 12) {
-      Button(action: act) {
-        Image(systemName: playing ? "stop.fill" : "play.fill").font(.system(size: 15, weight: .bold))
-          .contentTransition(.symbolEffect(.replace))
-          .foregroundStyle(playing ? .white : tint)
-          .frame(width: 44, height: 44)
-          .background(Circle().fill(playing ? Color.dDanger : tint.opacity(0.16)))
-      }
-      .buttonStyle(PressableStyle(scale: 0.9))
-      .accessibilityLabel((playing ? "Stop " : "Play outside: ") + sound.name)
       VStack(alignment: .leading, spacing: 3) {
         HStack(spacing: 6) {
           Text(sound.name).font(.subheadline.weight(.semibold)).foregroundStyle(Color.dText)
           if used { Image(systemName: "checkmark.circle.fill").font(.caption).foregroundStyle(Color.dSuccess).accessibilityLabel("In use") }
+          if sound.loop { Image(systemName: "repeat").font(.caption).foregroundStyle(Color.dMuted).accessibilityLabel("Repeats") }
         }
-        if !sound.about.isEmpty {
-          Text(sound.about).font(.caption).foregroundStyle(Color.dMuted).lineLimit(2)
-        }
+        if !sound.about.isEmpty { Text(sound.about).font(.caption).foregroundStyle(Color.dMuted).lineLimit(2) }
       }
       Spacer(minLength: 0)
-      if sound.loop { Image(systemName: "repeat").font(.caption).foregroundStyle(Color.dMuted).accessibilityLabel("Repeats") }
-      if !sound.style.isEmpty { ArtTag(text: sound.style.capitalized, tint: tint) }
+      key("Inside", "carseat.left.fill", .dBlue, on: playing && model.inside) { model.play(sound.id, inside: true) }
+      key("Outside", "megaphone.fill", tint, on: playing && !model.inside, outside)
     }
-    .padding(10)
-    .cardSurface(tint: playing ? .dDanger : nil)
+    .padding(.horizontal, 13).padding(.vertical, 9)
+    .cardSurface(tint: playing ? (model.inside ? .dBlue : .dDanger) : nil)
+    .disabled(!session.can("sounds"))
+  }
+
+  private func key(_ title: String, _ symbol: String, _ color: Color, on: Bool, _ play: @escaping () -> Void) -> some View {
+    Button {
+      Haptic.tap()
+      if on { session.sounds.stop() } else { play() }
+    } label: {
+      VStack(spacing: 3) {
+        Image(systemName: on ? "stop.fill" : symbol).font(.system(size: 15, weight: .bold)).contentTransition(.symbolEffect(.replace))
+          .foregroundStyle(on ? .white : color)
+          .frame(width: 40, height: 40)
+          .background(Circle().fill(on ? Color.dDanger : color.opacity(0.16)))
+        Text(title).font(.caption2.weight(.medium)).foregroundStyle(Color.dMuted)
+      }
+      .frame(width: 54)
+    }
+    .buttonStyle(PressableStyle(haptic: false, scale: 0.9))
+    .accessibilityLabel((on ? "Stop " : "Play \(title.lowercased()): ") + sound.name)
   }
 }

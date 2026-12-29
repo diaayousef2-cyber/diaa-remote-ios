@@ -51,6 +51,7 @@
         ] as Row
         sections["engine"]?["motor"] = motor
       }
+      if let mode = arguments.first(where: { Self.flows[$0] != nil }) { sections["engine"]?["flow"] = Self.flows[mode] }
       if arguments.contains("-asleep") {
         state["asleep"] = true
         state["message"] = NSNull()
@@ -70,6 +71,23 @@
         state = state.merging(["running": true, "job": "Checking the whole car", "yours": true, "done": 9, "total": 34, "what": "Brakes (IPB)"]) { $1 }
         left = 25
       }
+    }
+
+    /// "-electric", "-braking", "-direct", "-standing" and "-plugged" show the energy going other ways.
+    private static let flows: [String: Row] = [
+      "-electric": flow("electric", "Driving on the battery", "The engine is off.", 24.6, 22.4, 1.4, 0.5, slope: 2),
+      "-braking": flow("braking", "Slowing down charges the battery", "The motor works as a generator; the engine is off.", -13.8, -16, 1.3, 0.4, slope: -4),
+      "-direct": flow("direct", "The engine drives the wheels", "It is locked to them, and the motor helps from the battery.", 6.1, 4.2, 1.2, 0.4, engine: ["rpm": 2240, "litres": 7.1]),
+      "-standing": flow("standing", "Standing", "Most of the energy goes into heating or cooling.", 2.6, 0, 2.1, 0.4),
+      "-plugged": flow("charging", "The battery is charging", "More goes in than the car uses.", -6.6, 0, 0, 0.3),
+    ]
+    private static func flow(
+      _ mode: String, _ title: String, _ detail: String, _ battery: Double, _ motor: Double, _ climate: Double, _ aux: Double, engine: Row? = nil, slope: Double? = nil
+    ) -> Row {
+      [
+        "state": "ok", "mode": mode, "title": title, "detail": detail, "battery": battery, "motor": motor, "climate": climate, "aux": aux, "made": NSNull(),
+        "engine": engine ?? NSNull() as Any, "slope": slope ?? NSNull() as Any,
+      ]
     }
 
     /// Every time in it, so that ages read as they would.
@@ -100,7 +118,7 @@
         beat()
         return .success(["watching": wanted])
       case "health.read":
-        if asleep { return no("The car is asleep. Switch it on and shift to P.") }
+        if asleep { return no("The car is asleep. Switch it on first.") }
         if busy { return no("Another read is running. Try again when it ends.") }
         left = 12
         change("state", ["running": true, "job": "Reading", "yours": true, "done": 0, "total": 12, "what": "", "message": NSNull()])
@@ -108,11 +126,11 @@
         return .success(["started": true])
       case "health.follow":
         let on = row.flag("on")
-        if on && asleep { return no("The car is asleep. Switch it on and shift to P.") }
+        if on && asleep { return no("The car is asleep. Switch it on first.") }
         change("state", ["running": on, "job": on ? "Following" as Any : NSNull(), "yours": on, "following": on, "done": 0, "total": 0, "what": "", "message": NSNull()])
         return .success(["following": on])
       case "health.moment":
-        if asleep { return no("The car is asleep. Switch it on and shift to P.") }
+        if asleep { return no("The car is asleep. Switch it on first.") }
         return .success(moments.first { $0.str("code") == row.str("code") } ?? [
           "module": row.str("module"), "code": row.str("code"), "at": Int(Date().timeIntervalSince1970 * 1000), "moment": "nothing",
           "text": "The unit keeps no details with this code.", "values": [Row](), "raw": NSNull(), "counters": "none",
@@ -159,7 +177,7 @@
       beating = false
       guard !shown.isEmpty else { return }
       step += 1
-      let names = ["Engine control", "Brakes (IPB)", "Body control (left)", "Instrument cluster", "Airbags (SRS)"]
+      let names = ["Engine computer", "Brakes (IPB)", "Body control, left", "Instrument cluster", "Airbags (SRS)"]
       if left > 0 {
         left -= 1
         if left == 0 { stop(nil) } else {
@@ -172,9 +190,14 @@
           "rpm": Int(1450 + 420 * sin(wave / 3)), "load": Int(38 + 14 * sin(wave / 2)), "coolant": 84, "catalyst": Int(412 + 9 * sin(wave / 5)), "intake": 31, "supply": 14.1,
         ] as Row])
       }
-      if step % 4 == 0, !state.flag("asleep"), var motor = sections["engine"]?.obj("motor"), motor.str("state") == "ok" {
+      if !state.flag("asleep"), var motor = sections["engine"]?.obj("motor"), motor.str("state") == "ok" {
         motor.merge(["motor": 41 + step / 4 % 3, "inverter": 36 + step / 8 % 2]) { $1 }
-        change("engine", ["motor": motor, "motorAt": now])
+        var flow = sections["engine"]?.obj("flow") ?? [:]
+        if flow.str("mode") == "generating" {
+          let pull = 11 + 4 * sin(wave / 4)
+          flow.merge(["motor": (pull * 10).rounded() / 10, "battery": ((pull - 17.6) * 10).rounded() / 10, "made": 19.3]) { $1 }
+        }
+        change("engine", ["motor": motor, "flow": flow, "motorAt": now])
       }
       if step % 5 == 0, !state.flag("asleep"), var cells = sections["battery"]?.obj("cells"), !cells.isEmpty {
         cells["average"] = 3319.2 + Double(step % 3) / 10
@@ -258,7 +281,7 @@
         }
       }
       sections["battery"]?.merge(["cells": NSNull(), "probes": NSNull(), "history": ["days": [Row](), "trend": NSNull()] as Row]) { $1 }
-      sections["engine"]?.merge(["state": "none", "values": Row(), "light": NSNull(), "readiness": NSNull(), "results": NSNull(), "more": [Row]()]) { $1 }
+      sections["engine"]?.merge(["state": "none", "values": Row(), "light": NSNull(), "readiness": NSNull(), "results": NSNull(), "more": [Row](), "raw": [Row]()]) { $1 }
       sections["service"]?.merge(["state": "none", "days": NSNull(), "km": NSNull(), "text": NSNull(), "soon": false, "warnings": NSNull(), "entries": [String]()]) { $1 }
       let curves = (sections["consumption"]?.rows("curves") ?? []).map { $0.merging(["state": "none", "points": [Any](), "average": NSNull(), "min": NSNull(), "max": NSNull()]) { $1 } }
       sections["consumption"]?["curves"] = curves

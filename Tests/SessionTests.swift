@@ -420,7 +420,7 @@ func sessionTests() {
       var refused = 0
       for type in types {
         session.send(type, ["action": "down", "pointer": 0])
-        session.ask(type, ["on": true]) { if case .failure(let error) = $0, error.code == "unavailable" { refused += 1 } }
+        session.ask(type, ["on": true]) { if case .failure(let error) = $0, ["unavailable", "off"].contains(error.code) { refused += 1 } }
       }
       return refused
     }

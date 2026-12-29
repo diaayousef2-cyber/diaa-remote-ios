@@ -32,7 +32,6 @@
         for key in ["on", "shuffle", "amount", "unit", "entries"] where row[key] != nil { playlist[key] = row[key] }
         return list
       case "sounds.list": return ["groups": Self.sounds, "assigned": assigned, "playing": ""]
-      case "sounds.play", "sounds.stop": return ["ok": true]
       case "sounds.assign":
         assigned[row.str("event")] = row.str("sound")
         return ["assigned": assigned]
@@ -51,8 +50,8 @@
     private var overview: Row {
       let hour = 3_600_000
       return [
-        "car": "on", "version": "6.0.0", "sleepMode": false, "playlist": true, "warnings": 1,
-        "trip": ["live": false, "start": now - 3 * hour, "end": now - 3 * hour + 34 * 60_000, "duration": 34 * 60_000, "km": 18.4, "from": "Home", "to": "Office", "socStart": 80, "socEnd": 69] as Row,
+        "car": "on", "version": "6.5.0", "sleepMode": false, "playlist": true, "warnings": 1,
+        "trip": DemoTrips.all.first { !$0.flag("parked") }.map { $0.merging(["live": false]) { $1 }.filter { ["live", "start", "end", "duration", "km", "from", "to", "socStart", "socEnd"].contains($0.key) } } ?? [:],
         "weather": ["temperature": 29, "code": 1, "family": "partly", "text": "Partly cloudy", "place": "Marina", "at": now - 600_000] as Row,
         "faults": ["at": now - 26 * hour, "active": 1, "pending": 0, "stored": 3, "modules": 2] as Row,
         "service": ["days": 143, "km": 6_320] as Row,

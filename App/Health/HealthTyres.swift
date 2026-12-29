@@ -101,7 +101,7 @@ private struct SensorsCard: View {
         StateNote(state: sensors.state, unread: "Which sensor belongs to which wheel, and whether the car hears it.", none: "The car gave no sensors.")
       }
       ReadButton(title: sensors.state == .ok ? "Read again" : "Read the sensors", what: .tyres)
-      Text("About 2 seconds, in P. Sensors are changed only on the car.").font(.caption).foregroundStyle(Color.dMuted)
+      Text("About 2 seconds. Sensors are changed only on the car.").font(.caption).foregroundStyle(Color.dMuted)
     }
   }
 

@@ -6,8 +6,7 @@
   enum DemoData {
     static func answer(_ type: String, _ request: Row) -> Row? {
       switch type {
-      case "trips.get": return trips(request)
-      case "trips.detail": return detail(request.int("trip"))
+      case "trips.stats", "trips.days", "trips.list", "trips.detail", "trips.track": return DemoTrips.answer(type, request)
       case "trips.range":
         let range: Row = [
           "trips:range-electric": 92, "trips:range-fuel": 731, "trips:range-total": 823, "trips:range-margin": 34,
@@ -41,112 +40,6 @@
 
     private static var now: Int { Int(Date().timeIntervalSince1970 * 1000) }
     private static let minute = 60_000, hour = 3_600_000
-
-    // MARK: trips
-
-    private struct Way {
-      let from: String, to: String
-      let km: Double
-      let bend: Double
-    }
-    private static let ways = [
-      Way(from: "Home", to: "Office", km: 18.4, bend: 0.5), Way(from: "Office", to: "Home", km: 19.1, bend: -0.6),
-      Way(from: "Home", to: "Mall", km: 7.2, bend: 1.3), Way(from: "Mall", to: "Home", km: 6.9, bend: -1.1),
-      Way(from: "Home", to: "Beach", km: 142.6, bend: 0.9), Way(from: "Gym", to: "", km: 3.4, bend: 2.0),
-    ]
-
-    /// x and y from 0 to 100, y down, both ends on the edge of the square.
-    private static func outline(_ way: Way) -> [Int] {
-      var points = [(Double, Double)]()
-      for i in 0..<30 {
-        let t = Double(i) / 29
-        let x = t * 1.2 + 0.18 * sin(t * 9 * way.bend), y = way.bend * sin(t * 3.4) + 0.12 * cos(t * 14)
-        points.append((x, y))
-      }
-      let xs = points.map { $0.0 }, ys = points.map { $0.1 }
-      let left = xs.min()!, top = ys.min()!
-      let size = max(xs.max()! - left, ys.max()! - top)
-      let padX = (size - (xs.max()! - left)) / 2, padY = (size - (ys.max()! - top)) / 2
-      return points.flatMap { point -> [Int] in
-        let x = (point.0 - left + padX) / size * 100, y = (point.1 - top + padY) / size * 100
-        return [Int(x.rounded()), Int(y.rounded())]
-      }
-    }
-
-    /// Two or three drives on most days of the last five weeks, newest first, with parked time between.
-    private static let all: [Row] = {
-      var rows = [Row]()
-      var id = 400
-      let start = now
-      for day in 0..<35 where day % 7 != 5 {
-        let pairs = day % 6 == 3 ? [4] : day % 3 == 0 ? [3, 2, 1, 0] : [1, 0]
-        for (n, w) in pairs.enumerated() {
-          let way = ways[w]
-          let heavy = 1 + 0.35 * sin(Double(day * 3 + n)), kwh = way.km * 0.17 * heavy
-          let fuel = way.km > 100 ? way.km * 0.045 : 0
-          let length = Int(way.km * (way.km > 100 ? 0.8 : 1.7)) * minute + 4 * minute
-          let begin = start - day * 24 * hour - n * 3 * hour - 2 * hour
-          let soc = 86 - n * 9
-          rows.append([
-            "id": id, "start": begin, "end": begin + length, "duration": length, "km": tenth(way.km),
-            "kwh": tenth(kwh), "fuel": tenth(fuel), "parked": false, "socStart": soc,
-            "socEnd": max(9, soc - Int(kwh * 2.4)), "cost": tenth(kwh * 0.3 + fuel * 2.9), "currency": "AED",
-            "from": way.from, "to": way.to, "outline": outline(way),
-          ])
-          id -= 1
-          if n + 1 < pairs.count {
-            rows.append([
-              "id": id, "start": begin - 2 * hour, "end": begin, "duration": 2 * hour, "km": 0,
-              "kwh": n == 0 ? 0.4 : 0, "fuel": 0, "parked": true, "from": ways[pairs[n + 1]].to, "to": "",
-              "currency": "AED",
-            ])
-            id -= 1
-          }
-        }
-      }
-      return rows
-    }()
-
-    private static func tenth(_ v: Double) -> Double { (v * 10).rounded() / 10 }
-
-    private static func trips(_ request: Row) -> Row {
-      let before = request.int("beforeId")
-      let page = all.filter { before == 0 || $0.int("id") < before }
-      let rows = Array(page.prefix(24)), more = page.count > 24
-      var out: Row = [
-        "rows": rows, "live": NSNull(), "nextId": more ? rows.last!.int("id") : NSNull() as Any,
-        "nextTime": more ? rows.last!.int("start") : NSNull() as Any,
-      ]
-      if before == 0 {
-        let drives = all.filter { !$0.flag("parked") }
-        func sum(_ key: String) -> Double { tenth(all.compactMap { $0.num(key) }.reduce(0, +)) }
-        out["totals"] = [
-          "drives": drives.count, "parked": all.count - drives.count,
-          "duration": drives.map { $0.int("duration") }.reduce(0, +), "km": sum("km"), "kwh": sum("kwh"),
-          "fuel": sum("fuel"),
-        ] as Row
-      }
-      return out
-    }
-
-    private static func detail(_ id: Int) -> Row? {
-      guard var row = all.first(where: { $0.int("id") == id }) else { return nil }
-      let length = row.int("duration"), line = row.ints("outline")
-      var route = [Int]()
-      for i in stride(from: 0, to: line.count, by: 2) {
-        route += [25_260_000 - line[i + 1] * 1_500, 55_160_000 + line[i] * 1_700]
-      }
-      row["routeE6"] = route.isEmpty ? [[Int]]() : [route]
-      row["route"] = [Double]()
-      row["moving"] = length * 86 / 100
-      row["stopped"] = length * 14 / 100
-      row["maxSpeed"] = 118
-      row["climb"] = 42
-      row["descent"] = 38
-      row["note"] = ""
-      row["editable"] = true
-      return row
-    }
 
     // MARK: charging
 
@@ -256,8 +149,8 @@
         let wet = code.0 == "rain" ? 70 : code.0 == "storm" ? 90 : 5
         let heat = 29 + 6 * sin(Double(i) / 4)
         return [
-          "at": top + i * hour, "temperature": tenth(heat), "code": code.2, "family": code.0, "text": code.1,
-          "feelsLike": tenth(heat + 2), "humidity": 48 + i % 20, "pressure": 1009, "wind": 4.6, "windFrom": 305,
+          "at": top + i * hour, "temperature": DemoTrips.tenth(heat), "code": code.2, "family": code.0, "text": code.1,
+          "feelsLike": DemoTrips.tenth(heat + 2), "humidity": 48 + i % 20, "pressure": 1009, "wind": 4.6, "windFrom": 305,
           "gust": 9.2, "cloud": 35, "uv": 7.4, "rain": wet > 50 ? 1.2 : 0, "rainChance": wet, "visibility": 9400,
         ]
       }
@@ -334,10 +227,10 @@
       let rows = ids.filter { id in signals.contains { $0.0 == id } }.map { id -> Row in
         let value: Any
         switch id {
-        case 1: value = tenth(62 + 24 * sin(t / 7))
-        case 2: value = tenth(64.5 - t / 30)
-        case 3: value = tenth(23.5 + sin(t / 20))
-        case 4: value = tenth(40 * cos(t / 7))
+        case 1: value = DemoTrips.tenth(62 + 24 * sin(t / 7))
+        case 2: value = DemoTrips.tenth(64.5 - t / 30)
+        case 3: value = DemoTrips.tenth(23.5 + sin(t / 20))
+        case 4: value = DemoTrips.tenth(40 * cos(t / 7))
         case 5: value = 4
         case 6: value = step / 15 % 2
         case 7: value = 247 + step / 9 % 3

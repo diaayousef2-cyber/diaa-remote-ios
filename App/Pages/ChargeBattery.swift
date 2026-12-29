@@ -8,14 +8,6 @@ extension ChargeModel {
     if let soc, soc < 30 { return .dAmber }
     return .dAccent
   }
-
-  /// Minutes until the car calls the battery full.
-  var remaining: Int? {
-    guard charging, let hours = fullHours, let minutes = fullMinutes, hours < 100, minutes < 60,
-      hours + minutes > 0
-    else { return nil }
-    return hours * 60 + minutes
-  }
 }
 
 /// The battery with its state, the limit on it, and when it will be ready.
@@ -51,7 +43,7 @@ struct ChargeHero: View {
         limit: $limit, on: charge.enabled, dragging: $dragging
       )
       .disabled(working || !session.online || !charge.known)
-      if let minutes = charge.remaining { ReadyLine(minutes: minutes, limit: limit) }
+      if charge.charging { ReadyLine(charge: charge).transition(.dArrive) }
       actions(charge)
     }
     .padding(18)
@@ -280,45 +272,57 @@ private struct SideWave: Shape {
   }
 }
 
-/// Now, the limit and full on one line of time.
+/// The time left, to the limit when there is one: large, with now, the limit and full on one line of time.
 private struct ReadyLine: View {
-  @Environment(Session.self) private var session
-  let minutes: Int
-  let limit: Int
+  let charge: ChargeModel
 
   var body: some View {
-    let soc = session.charge.soc ?? 0
-    let early = session.charge.enabled && Double(limit) > soc && limit < 100 && soc < 100
-    let share: Double = early ? (Double(limit) - soc) / (100 - soc) : 1
-    VStack(spacing: 8) {
-      GeometryReader { proxy in line(proxy.size.width, share: share, early: early) }
-        .frame(height: 26)
-        .environment(\.layoutDirection, .leftToRight)
-      HStack {
-        Text("Now")
-        Spacer()
-        if early {
-          Text("\(limit)% about \(clock(Double(minutes) * share))").foregroundStyle(Color.dText)
-            .fontWeight(.semibold)
-          Spacer()
-        }
-        Text("Full \(clock(Double(minutes)))")
-          .foregroundStyle(early ? Color.dMuted : Color.dText)
-          .fontWeight(early ? .regular : .semibold)
-      }
-      .font(.caption).monospacedDigit().foregroundStyle(Color.dMuted)
-    }
-    .accessibilityElement(children: .combine)
+    TimelineView(.everyMinute) { context in content(context.date) }
+      .animation(.dSmooth, value: charge.eta)
   }
 
-  private func line(_ width: CGFloat, share: Double, early: Bool) -> some View {
-    let reach = width * share
+  @ViewBuilder private func content(_ now: Date) -> some View {
+    if let eta = charge.eta, let main = eta.main(now) {
+      let full: Int? = main.toLimit ? eta.left(eta.full, now) : nil
+      let share: Double = full.map { $0 > 0 ? min(1, Double(main.minutes) / Double($0)) : 1 } ?? 1
+      VStack(alignment: .leading, spacing: 12) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+          RollingText(text: main.minutes == 0 ? "Any moment" : ChargeEta.words(main.minutes), size: 30)
+          Text(main.toLimit ? "to \(charge.limit ?? charge.target ?? 0)%" : "to full").font(.headline).foregroundStyle(Color.dMuted)
+          Spacer(minLength: 0)
+          Text(clock(main.minutes, now)).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Color.dText)
+            .contentTransition(.numericText())
+        }
+        GeometryReader { proxy in line(proxy.size.width, share: share, limited: main.toLimit) }
+          .frame(height: 26)
+          .environment(\.layoutDirection, .leftToRight)
+        if let full, full > 0 {
+          HStack {
+            Text("Without the limit, full in \(ChargeEta.words(full))")
+            Spacer(minLength: 8)
+            Text(clock(full, now)).monospacedDigit()
+          }
+          .font(.caption).foregroundStyle(Color.dMuted)
+        }
+        if eta.rests { InfoNote(text: "The schedule pauses charging on the way; the time includes it.", symbol: "calendar.badge.clock") }
+      }
+      .accessibilityElement(children: .combine)
+    } else {
+      HStack(spacing: 10) {
+        ProgressView().controlSize(.small)
+        Text("Working out the time left").font(.subheadline).foregroundStyle(Color.dMuted)
+      }
+    }
+  }
+
+  private func line(_ width: CGFloat, share: Double, limited: Bool) -> some View {
+    let reach: CGFloat = width * share
     return ZStack(alignment: .leading) {
       Capsule().fill(Color.dSurfaceAlt).frame(height: 6)
       Capsule().fill(Color.dElectric).frame(width: max(6, reach), height: 6)
       Circle().fill(Color.dElectric).frame(width: 14, height: 14)
-      stop("flag.checkered", .dAccent).offset(x: min(width - 26, max(10, reach - 13)))
-      if early && share < 0.88 { stop("battery.100percent", .dMuted).offset(x: width - 26) }
+      stop(limited ? "flag.checkered" : "battery.100percent", .dAccent).offset(x: min(width - 26, max(10, reach - 13)))
+      if limited && share < 0.88 { stop("battery.100percent", .dMuted).offset(x: width - 26) }
     }
     .frame(maxHeight: .infinity)
   }
@@ -329,8 +333,8 @@ private struct ReadyLine: View {
       .background(Circle().fill(Color.dSurface)).overlay(Circle().stroke(tint, lineWidth: 2))
   }
 
-  private func clock(_ minutes: Double) -> String {
-    Date().addingTimeInterval(minutes * 60).formatted(date: .omitted, time: .shortened)
+  private func clock(_ minutes: Int, _ now: Date) -> String {
+    now.addingTimeInterval(Double(minutes) * 60).formatted(date: .omitted, time: .shortened)
   }
 }
 

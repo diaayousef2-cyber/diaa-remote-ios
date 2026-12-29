@@ -19,7 +19,7 @@
     private var charge: Row = [
       "plug": 2, "plugged": true, "state": 1, "stateName": "Charging", "soc": 64.5, "limit": 80, "latched": false,
       "paused": false, "car": "on", "enabled": true, "target": 80, "limitStopped": false, "scheduled": false, "power": 6.8,
-      "fullHours": 1, "fullMinutes": 40,
+      "eta": ["at": 1, "limit": 42, "full": 100] as Row,
     ]
     /// Seconds until the owner "edits" both panels on the car, once.
     var editing: Double?
@@ -85,6 +85,7 @@
       /// Whole frames, where the link carries voice.
       var raw: ((Data) -> Void)?
       var listening = false
+      var sound = 0
       var paired = false
       var hash = [String: String]()
       var shown = [String: Set<Int>]()
@@ -105,7 +106,7 @@
     fileprivate func join(_ peer: Peer) {
       peers.append(peer)
       peer.write(
-        ["type": "hello", "protocol": 2, "version": "6.0.0", "name": name, "id": id, "nonce": peer.nonce,
+        ["type": "hello", "protocol": 2, "version": "6.5.0", "name": name, "id": id, "nonce": peer.nonce,
           "transport": peer.transport, "video": peer.transport == "wifi"], false)
     }
 
@@ -174,6 +175,8 @@
           charge["limit"] = row.int("limit")
           charge["enabled"] = row.flag("enabled")
         }
+        charge["eta"] = charge.flag("paused") ? NSNull() as Any : ["at": 2, "limit": charge.flag("enabled") ? max(1, (charge.int("limit") - 60) * 2) : NSNull() as Any, "full": 100] as Row
+        charge["limit"] = charge.flag("enabled") ? charge["target"] : NSNull()
         peer.write(["type": "charge", "whole": true, "charge": charge], false)
         answer(type + ".result", ["enabled": charge.flag("enabled"), "target": charge.int("target"), "limitStopped": false, "paused": charge.flag("paused"), "scheduled": false])
       case "car.place": answer(type + ".result", ["lat": 25.1972, "lon": 55.2744, "at": Int(Date().timeIntervalSince1970 * 1000) - 5_400_000, "parked": true])
@@ -185,6 +188,23 @@
           follow(peer, 0)
         }
       case "talk.start": later(Self.arguments.contains("-slow") ? 6 : pace * 4) { answer("result", ["stream": 8]) }
+      case "location.open":
+        let text = row.str("text")
+        var body: Row = ["item": row.str("item"), "state": "opened", "app": "Google Maps", "how": "pin", "name": row.str("name")]
+        if Self.arguments.contains("-asleep") { body = ["item": row.str("item"), "state": "waiting", "why": "asleep"] }
+        if text.contains("nowhere") { body = ["item": row.str("item"), "state": "not_understood"] }
+        let told = body
+        later(pace * 3) { answer("location.result", told) }
+      case "sounds.play":
+        peer.sound += 1
+        let mine = peer.sound, inside = row.str("place") == "inside"
+        answer(type + ".result", ["ok": true, "place": inside ? "inside" : "outside", "volume": row.whole("volume") ?? 55])
+        later(pace * 16) { [weak peer] in if let peer, peer.sound == mine { peer.write(["type": "sounds.ended"], false) } }
+      case "sounds.stop":
+        peer.sound += 1
+        answer(type + ".result", ["ok": true])
+        peer.write(["type": "sounds.ended"], false)
+      case "sounds.volume": answer(type + ".result", ["volume": row.int("volume")])
       case "talk.set", "talk.stop": answer("result", ["ok": true])
       case "listen.start":
         answer("result", ["stream": 9])
@@ -224,11 +244,14 @@
 
     private func welcome(_ peer: Peer, _ request: Any?) {
       peer.paired = true
-      var allows = ["controls", "status", "screen", "charging", "restart", "clipboard", "textFiles", "overview", "weather", "health", "features"]
+      var allows = ["controls", "status", "screen", "charging", "restart", "clipboard", "textFiles", "overview", "weather", "health", "features", "location"]
       if peer.transport == "wifi" { allows += ["cameras", "trips", "logs", "automations", "files", "themes", "diagnostics", "signals", "sounds", "seats", "backup", "talk", "listen"] }
       if !Self.arguments.contains("-viewonly") { allows.append("touch") }
+      // The owner's switches are off, as Talk and Listen are at first.
+      let off = Self.arguments.contains("-off") ? ["talk", "listen", "sounds", "screen", "cameras", "location"].filter(allows.contains) : []
+      allows.removeAll(where: off.contains)
       var row: Row = [
-        "type": "welcome", "device": ["id": device, "name": "Demo", "platform": "ios"] as Row, "allows": allows, "automations": true,
+        "type": "welcome", "device": ["id": device, "name": "Demo", "platform": "ios"] as Row, "allows": allows, "off": off, "automations": true,
         "video": peer.transport == "wifi", "display": ["width": 1920, "height": 1080, "rotation": 0] as Row,
         "links": ["addresses": [Self.address], "port": 47800, "fingerprint": Self.pin, "ble": true, "bluetooth": false] as Row,
         "process": process, "boot": 7,
@@ -309,7 +332,7 @@
       let live: [String: Row] = [
         "car": ["door_fl": 1, "door_rr": 1, "trunk": 1, "lock": 1, "win_fr": 60, "win_rl": 100, "hood": 1],
         "lights": ["high": 1, "turn": 6, "fog": 1], "tyres": ["p_rr": 178, "p_fl": 214], "belts": ["driver": 0, "rl": 1],
-        "battery": ["level": 12, "range": 18, "charging": 1, "hours": 3, "minutes": 25], "gear": ["gear": 1], "energy_flow": ["state": 11],
+        "battery": ["level": 12, "range": 18, "charging": 1, "to_full": 205], "gear": ["gear": 1], "energy_flow": ["state": 11],
         "parking": ["fl": 60, "flm": 28, "frm": 31, "fr": 90, "rl": 120], "seats": ["heat_d": 3, "vent_d": 1, "heat_p": 2, "vent_p": 1, "wheel": 2],
         "air": ["inside": 52, "outside": 140], "speed": ["speed": 0],
       ]
@@ -321,7 +344,7 @@
     func park() {
       show([
         "speed": ["speed": 0], "gear": ["gear": 1], "power": ["amp": -17.2], "pedals": ["accelerator": 0, "brake": 0],
-        "energy_flow": ["state": 0], "slope": ["slope": 0], "battery": ["charging": 1, "hours": 1, "minutes": 40],
+        "energy_flow": ["state": 0], "slope": ["slope": 0], "battery": ["charging": 1, "limit": 80, "to_limit": 42, "to_full": 100],
       ])
       for item in panels["status"]?.obj("catalog").rows("items") ?? [] {
         let now = ["Speedometer": 0, "Gear now": 1, "Power": 6, "Pedals": 0, "Charging": 1, "Slope": 0][item.str("name")]
@@ -437,9 +460,13 @@
     private static func samples(_ type: String, _ request: Row) -> Row? {
       if arguments.contains("-empty") {
         switch type {
-        case "trips.get", "trips.places", "charging.history", "logs.activity", "automations.list", "files.list":
-          return ["rows": [], "next": 0, "newest": 0, "active": true, "gestures": [], "totals": Row(), "live": NSNull(), "nextTime": NSNull(), "nextId": NSNull()]
+        case "trips.list", "trips.places", "charging.history", "logs.activity", "automations.list", "files.list":
+          return ["rows": [], "next": 0, "newest": 0, "active": true, "gestures": [], "days": Row()]
         case "trips.range": return Row()
+        case "trips.stats":
+          let today = TripDay.of(Date()).text
+          return ["period": request.str("period"), "from": today, "to": today, "today": today, "zone": "UTC", "weekStart": 1, "currency": "", "totals": Row(), "bars": Row(), "records": [Row](), "routes": [Row]()]
+        case "trips.days": return ["days": [String](), "next": NSNull()]
         case "logs.system": return ["text": ""]
         default: break
         }

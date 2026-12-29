@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The engine: its gauges, live when followed, the front motor and the high-voltage system, the emissions
+/// Where the energy goes now, and the engine: its gauges, live when followed, the front motor and the high-voltage system, the emissions
 /// check, and how near each self-test came to its limit.
 struct EnginePage: View {
   @Environment(Session.self) private var session
@@ -8,6 +8,7 @@ struct EnginePage: View {
   var body: some View {
     HealthFrame(section: .engine) {
       HealthColumns {
+        FlowCard()
         GaugesCard()
         MotorCard()
         EmissionsCard()
@@ -49,7 +50,7 @@ private struct GaugesCard: View {
         }
       }
       buttons(health)
-      Text(health.job.following ? "Live for up to 3 minutes, in P only." : "Reading takes about 10 seconds; following shows them live for up to 3 minutes. Both in P.")
+      Text(health.job.following ? "Live for up to 3 minutes." : "Reading takes about 10 seconds; following shows them live for up to 3 minutes.")
         .font(.caption).foregroundStyle(Color.dMuted)
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -263,7 +264,8 @@ private struct MotorCard: View {
         Tiles(minimum: 90, spacing: 12) {
           HealthFigure(label: "Front motor", value: Health.number(motor.motor), unit: "°C")
           HealthFigure(label: "Its inverter", value: Health.number(motor.inverter), unit: "°C")
-          HealthFigure(label: "Motor supply", value: Health.number(motor.bus), unit: "V")
+          HealthFigure(label: motor.boost ? "Motor supply, boosted" : "Motor supply", value: Health.number(motor.bus), unit: "V")
+          HealthFigure(label: "Battery", value: Health.number(motor.pack), unit: "V")
         }
         if let insulation = motor.insulation { InsulationRow(insulation: insulation) }
         if let note = motor.note {
@@ -280,7 +282,7 @@ private struct MotorCard: View {
 }
 
 /// "Live" while readings keep coming, else the age of the last one.
-private struct MotorAge: View {
+struct MotorAge: View {
   @Environment(Session.self) private var session
   @State private var beating = false
 
@@ -341,10 +343,12 @@ private struct MoreCard: View {
     let lines: [HealthLine] = session.health.engine.more
     let loud: [HealthLine] = lines.filter(\.warn)
     let calm: [HealthLine] = lines.filter { !$0.warn }
-    if !lines.isEmpty {
+    let raw: [HealthLine] = session.health.engine.raw
+    if !lines.isEmpty || !raw.isEmpty {
       Card("More from the engine computer", systemImage: "text.alignleft", tint: .dEngine) {
         if !loud.isEmpty { HealthLines(lines: loud) }
         if !calm.isEmpty { HealthFold(loud.isEmpty ? "Show \(calm.count) values" : "Show \(calm.count) more") { HealthLines(lines: calm) } }
+        if !raw.isEmpty { HealthFold("Raw values") { HealthLines(lines: raw) } }
       }
     }
   }

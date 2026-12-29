@@ -129,4 +129,6 @@ struct Services {
   var notify: (String, String) -> Void
   /// The microphone and the speaker, made when somebody first talks or listens.
   var voice: () -> VoiceAudio? = { nil }
+  /// The full link behind a short one, found over the phone's own internet; nil when it has none.
+  var expand: (URL, @escaping (URL?) -> Void) -> Void = { $1(nil) }
 }

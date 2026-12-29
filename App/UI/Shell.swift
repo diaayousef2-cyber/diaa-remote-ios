@@ -12,6 +12,7 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
   /// The parts of the sidebar and of More. A new page only needs a case, its group and its words.
   enum Group: String, CaseIterable {
     case main = "Now"
+    case voice = "Outside speaker"
     case car = "Car"
     case rules = "Behaviour"
     case media = "Pictures and files"
@@ -22,8 +23,9 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
   var group: Group {
     switch self {
     case .home, .controls, .status, .live: return .main
-    case .talk, .charging, .trips, .destination, .weather, .health, .seats: return .car
-    case .scenes, .automations, .signals, .sounds: return .rules
+    case .talk, .sounds: return .voice
+    case .charging, .trips, .destination, .weather, .health, .seats: return .car
+    case .scenes, .automations, .signals: return .rules
     case .themes, .share: return .media
     case .features, .logs, .backup, .maintenance: return .tool
     case .garage, .settings: return .app
@@ -38,7 +40,7 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
     case .controls: return "Controls"
     case .status: return "Status"
     case .live: return "Live"
-    case .talk: return "Talk"
+    case .talk: return "Speak through the car"
     case .charging: return "Charging"
     case .share: return "Share"
     case .trips: return "Trips"
@@ -53,7 +55,7 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
     case .health: return "Diagnostics"
     case .seats: return "Seats"
     case .signals: return "Signals"
-    case .sounds: return "Outside speaker"
+    case .sounds: return "Sounds outside"
     case .themes: return "Themes"
     case .features: return "DiaaTool settings"
     case .backup: return "Backup"
@@ -66,7 +68,7 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
     case .controls: return "switch.2"
     case .status: return "gauge.with.dots.needle.67percent"
     case .live: return "play.rectangle.fill"
-    case .talk: return "mic.fill"
+    case .talk: return "megaphone.fill"
     case .charging: return "bolt.car.fill"
     case .share: return "arrow.up.arrow.down.circle.fill"
     case .trips: return "point.topleft.down.to.point.bottomright.curvepath.fill"
@@ -96,18 +98,18 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
     case .automations: return "What the car does by itself"
     case .logs: return "What DiaaTool did and when"
     case .maintenance: return "Restart the app or the head unit"
-    case .destination: return "Search a place and send it to the car"
+    case .destination: return "Search or paste a place; it opens on the car"
     case .scenes: return "Several controls with one tap"
     case .charging: return "Limit, schedule and progress"
     case .garage: return "Link quality, other cars, pairing"
     case .settings: return "Theme, haptics, notices"
     case .live: return "The car's screen and cameras"
-    case .talk: return "Speak through the car, hear its cabin"
+    case .talk: return "Your voice outside or inside, and the cabin's sound"
     case .weather: return "Now, the next hours and warnings"
     case .health: return "Is the car fine? Codes, battery, tyres and more"
     case .seats: return "Saved seats and mirrors"
     case .signals: return "Any reading of the car, live"
-    case .sounds: return "What the car plays outside"
+    case .sounds: return "Play a sound now, or choose one for each moment"
     case .themes: return "Moving wallpapers and their playlist"
     case .features: return "Blind spot, split screen, sleep and more"
     case .backup: return "Save and bring back DiaaTool"
@@ -151,16 +153,17 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
     case .home, .settings, .garage: return true
     case .controls, .scenes: return session.can("controls")
     case .status: return session.can("status")
-    case .live: return session.canStream && (session.can("screen") || session.can("cameras"))
+    case .live: return session.canStream && (session.offers("screen") || session.offers("cameras"))
     case .charging: return session.can("charging")
-    case .talk: return session.can("talk") || session.can("listen")
+    case .talk: return session.offers("talk") || session.offers("listen")
     case .share: return session.can("clipboard") || session.can("textFiles") || session.can("files")
     case .trips: return session.can("trips")
     case .automations: return session.can("automations")
     case .logs: return session.can("logs")
     case .maintenance: return session.can("restart")
-    case .destination: return session.can("clipboard")
-    case .weather, .health, .seats, .signals, .sounds, .themes, .features, .backup: return session.can(rawValue)
+    case .destination: return session.offers("location")
+    case .sounds: return session.offers("sounds")
+    case .weather, .health, .seats, .signals, .themes, .features, .backup: return session.can(rawValue)
     }
   }
 }
@@ -184,6 +187,8 @@ final class Router {
   var selected: Page = .home
   /// The connection sheet.
   var connection: Bool = false
+  /// Live opens with its cameras.
+  var camera: Bool = false
 
   private static let key = "pages"
 
@@ -261,7 +266,10 @@ struct RootView: View {
     .sheet(isPresented: $router.connection) { ConnectionSheet() }
     .toastHost()
     .onChange(of: phase) { _, now in
-      if now == .active { session.foreground(true) }
+      if now == .active {
+        session.foreground(true)
+        ClipWatch.shared.look(session)
+      }
       if now == .background { session.foreground(false) }
       holdAwake()
     }
@@ -269,7 +277,11 @@ struct RootView: View {
       withAnimation(.dSmooth) { router.refresh(session) }
       holdAwake()
     }
-    .onChange(of: session.allowed) { _, _ in withAnimation(.dSmooth) { router.refresh(session) } }
+    .onChange(of: session.allowed) { _, _ in
+      withAnimation(.dSmooth) { router.refresh(session) }
+      ClipWatch.shared.look(session)
+    }
+    .onChange(of: session.off) { _, _ in withAnimation(.dSmooth) { router.refresh(session) } }
     .onChange(of: keepAwake) { _, _ in holdAwake() }
     .onChange(of: session.voice.busy) { _, _ in holdAwake() }
     .onChange(of: session.video.source != nil) { _, _ in holdAwake() }

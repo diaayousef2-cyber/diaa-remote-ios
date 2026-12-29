@@ -24,10 +24,11 @@ extension Session {
         },
         preference: { UserDefaults.standard.bool(forKey: $0) },
         notify: Notices.show,
-        voice: { PhoneVoice() }))
+        voice: { PhoneVoice() }, expand: ShortLinks.expand))
     session.companion.writeClipboard = { text in
       // Only for this device: the car's clipboard has no business on the owner's other ones.
       UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: text]], options: [.localOnly: true])
+      ClipWatch.own()
     }
     Notices.present()
     return session

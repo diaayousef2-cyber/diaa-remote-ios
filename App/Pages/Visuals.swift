@@ -375,3 +375,51 @@ struct StepTrack: View {
     .frame(width: 26, height: 26)
   }
 }
+
+/// A finger sliding sideways, or tapping, over a picture: where it is, from 0 to 1. Up and down the page still
+/// scrolls.
+struct Scrubber: UIViewRepresentable {
+  /// The place, and whether the finger has left.
+  let moved: (CGFloat, Bool) -> Void
+
+  func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+  func makeUIView(context: Context) -> UIView {
+    let view = UIView()
+    view.backgroundColor = .clear
+    view.isAccessibilityElement = false
+    let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pan(_:)))
+    pan.maximumNumberOfTouches = 1
+    pan.delegate = context.coordinator
+    view.addGestureRecognizer(pan)
+    view.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap(_:))))
+    return view
+  }
+
+  func updateUIView(_ view: UIView, context: Context) { context.coordinator.parent = self }
+
+  final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+    var parent: Scrubber
+    init(_ parent: Scrubber) { self.parent = parent }
+
+    private func tell(_ gesture: UIGestureRecognizer, _ over: Bool) {
+      guard let view = gesture.view, view.bounds.width > 0 else { return }
+      parent.moved(min(1, max(0, gesture.location(in: view).x / view.bounds.width)), over)
+    }
+
+    @objc func pan(_ gesture: UIPanGestureRecognizer) {
+      switch gesture.state {
+      case .began, .changed: tell(gesture, false)
+      case .ended, .cancelled, .failed: tell(gesture, true)
+      default: break
+      }
+    }
+    @objc func tap(_ gesture: UITapGestureRecognizer) { tell(gesture, true) }
+
+    func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+      guard let pan = gesture as? UIPanGestureRecognizer else { return true }
+      let speed = pan.velocity(in: pan.view)
+      return abs(speed.x) > abs(speed.y)
+    }
+  }
+}

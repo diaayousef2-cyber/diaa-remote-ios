@@ -13,6 +13,16 @@ struct ReadoutRow: Identifiable, Equatable {
 enum Readout {
   private static let none = "–"
 
+  /// Where charging stops: "80%" of a battery's limit.
+  private static func goal(_ live: [String: Double]) -> String { live["limit"].map { "\(number($0))%" } ?? "Limit" }
+
+  /// The time left on a battery's picture, the limit first; nil while it is unknown.
+  static func left(_ live: [String: Double]) -> String? {
+    guard live["charging"] == 1 else { return nil }
+    if let left = live["to_limit"], left >= 0 { return goal(live) + (left < 1 ? " any moment" : " in " + ChargeEta.words(Int(left))) }
+    return live["to_full"].flatMap { $0 < 0 ? nil : $0 < 1 ? "Full any moment" : "Full in " + ChargeEta.words(Int($0)) }
+  }
+
   static func describe(_ item: PanelItem) -> (headline: String, tone: Tone, rows: [ReadoutRow]) {
     let live = item.live
     var rows = [ReadoutRow]()
@@ -55,9 +65,8 @@ enum Readout {
       tone = charging ? .good : (live["level"] ?? 100) < 15 ? .warn : .normal
       row("Range", unit(live["range"], " km"))
       row("Charging", live["charging"] == nil ? none : charging ? "Charging" : "Not charging", charging ? .good : .normal)
-      if charging, let h = live["hours"], let m = live["minutes"], h != 255, m != 255 {
-        row("Full in", "\(number(h)) h \(number(m)) min", .good)
-      }
+      if charging, let left = live["to_limit"], left >= 0 { row(goal(live) + " in", ChargeEta.words(Int(left)), .good) }
+      if charging, let left = live["to_full"], left >= 0 { row("Full in", ChargeEta.words(Int(left)), .good) }
     case "fuel":
       headline = unit(live["level"], "%")
       tone = (live["level"] ?? 100) < 12 ? .warn : .normal

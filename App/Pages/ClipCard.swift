@@ -113,6 +113,7 @@ struct ReceivedClip: View {
       FlowLayout(spacing: 8) {
         Button("Copy", systemImage: "doc.on.doc") {
           UIPasteboard.general.string = text
+          ClipWatch.own()
           Haptic.success()
         }
         if let url = target(kind) {

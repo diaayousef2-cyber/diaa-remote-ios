@@ -209,7 +209,7 @@ private struct OffersCard: View {
 
 // MARK: - Text
 
-private struct PastedText: Transferable {
+struct PastedText: Transferable {
   let text: String
   static var transferRepresentation: some TransferRepresentation {
     ProxyRepresentation(importing: { (url: URL) in PastedText(text: url.absoluteString) })
@@ -337,7 +337,7 @@ private struct TextCard: View {
 
 // MARK: - Actions
 
-private struct PickedMedia: Transferable {
+struct PickedMedia: Transferable {
   let url: URL
   static var transferRepresentation: some TransferRepresentation {
     FileRepresentation(importedContentType: .item) { received in

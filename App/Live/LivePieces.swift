@@ -214,27 +214,6 @@ struct QualityMenu: View {
   }
 }
 
-extension View {
-  /// The picture grows out of its card on iOS 18, slides before.
-  @ViewBuilder func growSource(_ id: String, in space: Namespace.ID) -> some View {
-    if #available(iOS 18.0, *) {
-      matchedTransitionSource(id: id, in: space) { source in
-        source.clipShape(RoundedRectangle(cornerRadius: Metrics.radius, style: .continuous))
-      }
-    } else {
-      self
-    }
-  }
-
-  @ViewBuilder func grows(from id: String, in space: Namespace.ID) -> some View {
-    if #available(iOS 18.0, *) {
-      navigationTransition(.zoom(sourceID: id, in: space))
-    } else {
-      self
-    }
-  }
-}
-
 @MainActor enum Turn {
   private static var scene: UIWindowScene? {
     UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }

@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The car's screen in full screen. Landscape: the picture alone with a glass dock that folds away;
-/// portrait: the picture on top, a remote control below.
+/// The car's screen in full screen. Landscape: the picture with a glass dock beside it; portrait: the picture
+/// on top, a remote control below. A finger on the picture belongs to the car: it moves, folds and closes
+/// nothing here. The dock folds only when it is told to, and the page closes only with its button.
 struct ScreenFull: View {
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
@@ -50,11 +51,7 @@ struct ScreenFull: View {
       live.hide("full")
       if turned { Turn.landscape(false) }
     }
-    .onChange(of: session.viewOnly) { _, now in
-      guard now else { return }
-      keyboard = false
-      withAnimation(.dSmooth) { open = true }
-    }
+    .onChange(of: session.viewOnly) { _, now in if now { keyboard = false } }
     .onChange(of: size) { _, _ in follow() }
     .onChange(of: scene) { _, _ in follow() }
     .onChange(of: session.connection) { _, _ in follow() }
@@ -81,8 +78,7 @@ struct ScreenFull: View {
       ScreenCanvasView(
         player: live.player, session: session, control: true,
         interactive: session.online && !session.viewOnly && picture.showing && session.video.source == .screen,
-        keyboard: keyboard,
-        onTouch: { if open { withAnimation(.dSmooth) { open = false } } })
+        keyboard: keyboard)
       StreamCover(video: session.video, picture: picture, retry: { live.retry() })
     }
     .aspectRatio(max(0.3, picture.aspect), contentMode: .fit)
@@ -105,6 +101,7 @@ struct ScreenFull: View {
   @ViewBuilder private func dock(tall: CGFloat) -> some View {
     let content = VStack(spacing: 2) {
       DockButton(title: "Close", symbol: "xmark", action: close)
+      DockButton(title: "Hide controls", symbol: "chevron.compact.right") { withAnimation(.dSmooth) { open = false } }
       if !session.viewOnly {
         DockButton(title: "Back", symbol: "chevron.backward") { ScreenKeys.press("back", session) }
         DockButton(title: "Home", symbol: "house") { ScreenKeys.press("home", session) }
@@ -139,7 +136,7 @@ struct ScreenFull: View {
   }
 }
 
-/// Folds itself into a small handle at the side; the handle can be dragged to any height and side.
+/// Folds into a small handle at the side when it is told to; the handle can be dragged to any height and side.
 private struct Dock<Content: View>: View {
   @Binding var open: Bool
   @ViewBuilder let content: () -> Content
@@ -163,11 +160,6 @@ private struct Dock<Content: View>: View {
       .frame(
         maxWidth: .infinity, maxHeight: .infinity, alignment: right ? .trailing : .leading)
       .padding(.horizontal, 6)
-    }
-    .task(id: open) {
-      guard open, !voiceOver else { return }
-      try? await Task.sleep(for: .seconds(8))
-      if !Task.isCancelled { withAnimation(.dSmooth) { open = false } }
     }
   }
 

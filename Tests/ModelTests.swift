@@ -38,7 +38,10 @@ func modelTests() {
   equal(words("tyres", ["p_rr": 188]).tone, .alert)
   equal(words("power", ["volt": 400, "amp": -25.5]).headline, "-10.2 kW")
   equal(words("gear", ["gear": 4]).headline, "D")
-  equal(words("battery", ["level": 64.5, "charging": 1, "hours": 1, "minutes": 5]).rows.last?.value, "1 h 5 min")
+  equal(words("battery", ["level": 64.5, "charging": 1, "limit": 80, "to_limit": 42, "to_full": 184]).rows.suffix(2).map { $0.label + " " + $0.value }, ["80% in 42 min", "Full in 3 h 5 min"])
+  equal(Readout.left(["charging": 1, "limit": 80, "to_limit": 0, "to_full": 90]), "80% any moment")
+  equal(Readout.left(["charging": 1, "to_full": 90]), "Full in 1 h 30 min")
+  equal(Readout.left(["charging": 0, "to_full": 90]), nil)
   equal(words("parking", ["fl": 1023, "rr": 45]).headline, "Nearest 45 cm")
   equal(Readout.number(-0.2), "0")
   for art in ["energy_flow", "car", "tyres", "battery", "fuel", "speed", "gear", "climate", "lights", "parking", "belts", "power", "seats", "range", "air", "slope", "pedals", "dial"] { _ = words(art, [:]) }

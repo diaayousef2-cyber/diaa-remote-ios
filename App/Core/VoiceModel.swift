@@ -310,7 +310,7 @@ enum VoiceWords {
     case "stopped", "finished": return ""
     case "silence": return "No voice reached the car for a second, so it closed the speaker. Go closer to its Wi-Fi."
     case "limit": return talking ? "A talk lasts 5 minutes at most. Hold the button to go on." : "Listening lasts 10 minutes at most. Switch it on again to go on."
-    case "off": return (talking ? "Talk" : "Listen") + " is switched off in the car. Turn it on in DiaaTool's Remote tab."
+    case "off": return OwnerSwitch.line(talking ? "talk" : "listen")
     case "call": return "The car is in a phone call. Try again after it."
     case "sleep_mode": return "The car is in sleep mode. End sleep mode in the car first."
     case "not_parked": return "Outside works only in P. Park the car, or choose Inside."

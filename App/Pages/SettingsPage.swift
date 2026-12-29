@@ -8,6 +8,7 @@ struct SettingsPage: View {
   @AppStorage(Pref.mouse) private var mouse = true
   @AppStorage(Pref.haptics) private var haptics = true
   @AppStorage(Pref.keepAwake) private var keepAwake = false
+  @AppStorage(Pref.clipPlaces) private var clipPlaces = true
   @State private var used: Int?
 
   var body: some View {
@@ -38,6 +39,18 @@ struct SettingsPage: View {
           .buttonStyle(PressableStyle())
         }
         .appearStagger(1)
+        Card("Places", systemImage: "mappin.and.ellipse") {
+          option("Send copied places by itself", "A map link or coordinates on the clipboard open on the car when you open this app", "doc.on.clipboard", $clipPlaces)
+          if clipPlaces {
+            Divider()
+            HStack(spacing: 12) {
+              InfoNote(text: "iOS asks before this app reads what another one copied. To be asked no more, choose Paste from Other Apps, Allow, in this app's page of the system's Settings.", symbol: "hand.raised")
+              Button("Open") { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } }
+                .buttonStyle(PillButtonStyle())
+            }
+          }
+        }
+        .appearStagger(2)
         // The picture is a thing of Wi-Fi.
         if session.kind != .bluetooth {
           Card("Live picture", systemImage: "play.rectangle") {

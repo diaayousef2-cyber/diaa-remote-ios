@@ -147,7 +147,7 @@ struct UnitsPage: View {
         Spacer(minLength: 8)
         ReadButton(title: "Read codes", what: .faults)
       }
-      InfoNote(text: "Reading asks every unit for its codes, as a service scanner does. It takes about 10 seconds, in P, and changes nothing.")
+      InfoNote(text: "Reading asks every unit for its codes, as a service scanner does. It takes about 10 seconds and changes nothing.")
     }
     .padding(14)
     .cardSurface()
