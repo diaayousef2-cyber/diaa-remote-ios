@@ -22,6 +22,7 @@ struct DiaaRemoteApp: App {
   /// The session starts before the first frame: what was last known is there at once.
   @MainActor static func make() -> (Session, Router) {
     let session = Session.live()
+    session.home.pad = UIDevice.current.userInterfaceIdiom == .pad
     session.start()
     let router = Router()
     #if DEBUG

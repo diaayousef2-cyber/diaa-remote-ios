@@ -56,7 +56,6 @@ struct HomePage: View {
     .sheet(isPresented: $adding) { WidgetGallery { add($0) } }
     .sheet(item: $chosen) { widget in WidgetOptions(id: widget.id) }
     .asks($question)
-    .onAppear { store.pad = UIDevice.current.userInterfaceIdiom == .pad }
     .onDisappear { store.save() }
     #if DEBUG
       .task {

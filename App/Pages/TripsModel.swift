@@ -60,6 +60,7 @@ struct TripDetail {
   @ObservationIgnored private var next: String?
   @ObservationIgnored private var car = ""
   @ObservationIgnored private var version = 0
+  @ObservationIgnored private var asking: TripQuery?
   @ObservationIgnored private var known = [TripQuery: Known]()
   @ObservationIgnored private var order = [TripQuery]()
   private static let fresh = 60.0, kept = 10, keptTracks = 12
@@ -73,6 +74,7 @@ struct TripDetail {
     guard id != car else { return }
     car = id
     version += 1
+    asking = nil
     query = TripQuery(.month)
     shown = nil
     stats = nil
@@ -118,9 +120,13 @@ struct TripDetail {
       if shown != query || stats == nil { show(known, query) }
       if !force, Date().timeIntervalSince(known.at) < Self.fresh { return }
     }
+    // Asked for already, by the widget that opened the page.
+    guard force || asking != query else { return }
     version += 1
     let mine = version
     state = .loading
+    asking = query
+    defer { if mine == version { asking = nil } }
     do {
       async let sums = session.request("trips.stats", query.row)
       async let page = session.request("trips.list", query.row)

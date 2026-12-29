@@ -18,7 +18,6 @@ struct LivePage: View {
   @State private var name = UUID().uuidString
   private let live = LiveModel.shared
 
-  private var now: Part { part }
   /// Switched off by the owner: the part stays, and says where the switch is.
   private var closed: String {
     let name = part == .screen ? "screen" : "cameras"
@@ -26,7 +25,7 @@ struct LivePage: View {
   }
 
   var body: some View {
-    let now = now
+    let now = part
     ScrollView {
       VStack(spacing: 16) {
         Picker("What to watch", selection: $part) {
@@ -89,7 +88,7 @@ struct LivePage: View {
 
   private func follow() {
     live.use(session)
-    if shown && scene != .background && now == .screen && closed.isEmpty {
+    if shown && scene != .background && part == .screen && closed.isEmpty {
       live.show(name, .screen, size: 960)
     } else {
       live.hide(name)
