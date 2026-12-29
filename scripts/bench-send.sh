@@ -57,7 +57,7 @@ esac
 use=
 for step in "$@"; do
   case $step in
-  xcode|host|check|ipa) kind=tests;;
+  xcode|host|check|debug|ipa) kind=tests;;
   "pics iPhone"|"pics iPad"|"pics both"|"pics iPhone "*|"pics iPad "*|"pics both "*|"clip iPhone"|"clip iPad"|"ui iPhone"|"ui iPad"|"ui both"|"ui iPhone "*|"ui iPad "*|"ui both "*) kind=screens;;
   *) echo "Unknown step: $step" >&2; exit 2;;
   esac
