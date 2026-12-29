@@ -136,6 +136,20 @@ final class ClipboardTests: DemoCase {
     XCTAssertFalse(ask().waitForExistence(timeout: 5), "asked twice for the same")
   }
 
+  /// What iOS sees in a text without reading it: ClipWatch relies on it.
+  func testPatterns() async throws {
+    let all: Set<PartialKeyPath<UIPasteboard.DetectedValues>> = [\.probableWebURL, \.probableWebSearch, \.number, \.links, \.postalAddresses, \.flightNumbers, \.phoneNumbers, \.moneyAmounts]
+    let texts = [
+      "https://maps.app.goo.gl/AbCdEf123", "See https://maps.app.goo.gl/AbCdEf123 for it", "maps.google.com/?q=1,2", "geo:25.1972,55.2744", "25.1972, 55.2744", "25.1972,55.2744", "25.1972 55.2744",
+      "25.1972° N, 55.2744° E", "25°11'50\"N 55°16'28\"E", "-33.8568, 151.2153", "482913", "12.5", "+971 4 000 0000", "Milk, bread and two lemons", "3 lemons, 4 eggs",
+    ]
+    for text in texts {
+      UIPasteboard.general.string = text
+      let found = try await UIPasteboard.general.detectedPatterns(for: all)
+      print("PATTERNS \(text) => \(found.map { "\($0)" }.sorted())")
+    }
+  }
+
   func testCoordinates() { XCTAssertTrue(copied("25.1972, 55.2744"), "did not notice coordinates") }
   func testNumber() { XCTAssertFalse(copied("482913"), "asked for a code") }
 }

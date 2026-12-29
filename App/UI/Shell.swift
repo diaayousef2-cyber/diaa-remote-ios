@@ -266,10 +266,7 @@ struct RootView: View {
     .sheet(isPresented: $router.connection) { ConnectionSheet() }
     .toastHost()
     .onChange(of: phase) { _, now in
-      if now == .active {
-        session.foreground(true)
-        ClipWatch.shared.look(session)
-      }
+      if now == .active { session.foreground(true) }
       if now == .background { session.foreground(false) }
       holdAwake()
     }
@@ -279,8 +276,9 @@ struct RootView: View {
     }
     .onChange(of: session.allowed) { _, _ in
       withAnimation(.dSmooth) { router.refresh(session) }
-      ClipWatch.shared.look(session)
     }
+    // The app in front and the car reached, in whichever order.
+    .onChange(of: phase == .active && session.can("location"), initial: true) { _, now in if now { ClipWatch.shared.look(session) } }
     .onChange(of: session.off) { _, _ in withAnimation(.dSmooth) { router.refresh(session) } }
     .onChange(of: keepAwake) { _, _ in holdAwake() }
     .onChange(of: session.voice.busy) { _, _ in holdAwake() }

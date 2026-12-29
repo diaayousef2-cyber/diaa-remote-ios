@@ -53,8 +53,9 @@ enum ShortLinks {
   /// What this app put there itself is no news.
   static func own() { shared.seen = UIPasteboard.general.changeCount }
 
+  /// Only for an app in front: call it when it comes there and when the car is reached.
   func look(_ session: Session) {
-    guard !busy, session.online, session.can("location"), UserDefaults.standard.bool(forKey: Pref.clipPlaces), UIApplication.shared.applicationState == .active
+    guard !busy, session.online, session.can("location"), UserDefaults.standard.bool(forKey: Pref.clipPlaces)
     else { return }
     let board = UIPasteboard.general, count = board.changeCount
     guard count != seen else { return }
@@ -63,6 +64,7 @@ enum ShortLinks {
       defer { busy = false }
       let likely = await Self.likely(board)
       guard board.changeCount == count else { return }
+      guard let likely else { return }
       guard likely else { return seen = count }
       // Gone meanwhile: looked at again when the car is back, without a question for nothing.
       guard session.online, session.can("location") else { return }
@@ -71,12 +73,12 @@ enum ShortLinks {
     }
   }
 
-  /// Told by iOS without reading the clipboard, and so without its question.
-  static func likely(_ board: UIPasteboard) async -> Bool {
+  /// Told by iOS without reading the clipboard, and so without its question; nil when it did not say.
+  static func likely(_ board: UIPasteboard) async -> Bool? {
     if board.contains(pasteboardTypes: ["com.apple.mapkit.map-item"]) || board.hasURLs { return true }
     guard board.hasStrings else { return false }
     let looks: Set<PartialKeyPath<UIPasteboard.DetectedValues>> = [\.probableWebURL, \.links, \.number]
-    let found = (try? await board.detectedPatterns(for: looks)) ?? []
+    guard let found = try? await board.detectedPatterns(for: looks) else { return nil }
     return !found.isEmpty
   }
 

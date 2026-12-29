@@ -138,6 +138,7 @@ struct HomePage: View {
     let editing: Bool = session.home.editing
     let held: Bool = drag?.id == widget.id
     WidgetSlot(widget: widget, size: cell.size)
+      .modifier(Jiggle(on: editing && !held && !reduce, seed: widget.id.hashValue))
       .overlay {
         if editing {
           HoldAndDrag(
@@ -155,7 +156,6 @@ struct HomePage: View {
             .offset(x: 7, y: 7)
         }
       }
-      .modifier(Jiggle(on: editing && !held && !reduce, seed: widget.id.hashValue))
       .scaleEffect(held ? 1.04 : 1)
       .shadow(color: .black.opacity(held ? 0.28 : 0), radius: held ? 18 : 0, y: held ? 8 : 0)
       .offset(held ? offset(cell, columns) : .zero)
@@ -244,15 +244,14 @@ private struct EditNote: View {
 private struct Jiggle: ViewModifier {
   let on: Bool
   let seed: Int
+  @State private var swing = false
 
+  // Always the same view, moving or not: another one would end the finger's drag on it.
   func body(content: Content) -> some View {
-    if on {
-      content.phaseAnimator([-1.0, 1.0]) { view, way in
-        view.rotationEffect(.degrees(way * 0.55))
-      } animation: { _ in .easeInOut(duration: 0.13 + Double(abs(seed % 5)) * 0.012) }
-    } else {
-      content
-    }
+    let pace: Animation = .easeInOut(duration: 0.13 + Double(abs(seed % 5)) * 0.012).repeatForever(autoreverses: true)
+    content
+      .animation(on && swing ? pace : .easeOut(duration: 0.15)) { $0.rotationEffect(.degrees(!on ? 0 : swing ? 0.55 : -0.55)) }
+      .onChange(of: on, initial: true) { _, now in swing = now }
   }
 }
 
