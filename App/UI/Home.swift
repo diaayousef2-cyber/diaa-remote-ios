@@ -50,7 +50,7 @@ struct HomePage: View {
       try? await Task.sleep(for: .milliseconds(700))
     }
     .pageBackground()
-    .navigationTitle(session.car?.name ?? "Home")
+    .navigationTitle(store.editing ? "" : session.car?.name ?? "Home")
     .navigationBarTitleDisplayMode(.inline)
     .toolbar { tools(store) }
     .sheet(isPresented: $adding) { WidgetGallery { add($0) } }

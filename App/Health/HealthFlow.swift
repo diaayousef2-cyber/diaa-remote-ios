@@ -52,16 +52,19 @@ private struct FlowPicture: View {
 
   private enum Part: CaseIterable { case battery, engine, wheels, climate, aux }
 
-  /// Middles of the parts, as shares of the picture.
+  /// Middles of the parts' circles, as shares of the picture.
   private static func place(_ part: Part) -> CGPoint {
     switch part {
-    case .engine: return CGPoint(x: 0.17, y: 0.24)
-    case .wheels: return CGPoint(x: 0.83, y: 0.24)
-    case .battery: return CGPoint(x: 0.5, y: 0.56)
-    case .climate: return CGPoint(x: 0.17, y: 0.84)
-    case .aux: return CGPoint(x: 0.83, y: 0.84)
+    case .engine: return CGPoint(x: 0.17, y: 0.13)
+    case .wheels: return CGPoint(x: 0.83, y: 0.13)
+    case .battery: return CGPoint(x: 0.5, y: 0.46)
+    case .climate: return CGPoint(x: 0.17, y: 0.73)
+    case .aux: return CGPoint(x: 0.83, y: 0.73)
     }
   }
+
+  /// The height of the words under a circle.
+  private static let words: CGFloat = 40
 
   private struct Line: Identifiable {
     let id: Int
@@ -93,7 +96,7 @@ private struct FlowPicture: View {
         }
         ForEach(Part.allCases, id: \.self) { part in
           let at = Self.place(part)
-          node(part).position(x: size.width * at.x, y: size.height * at.y)
+          node(part).position(x: size.width * at.x, y: size.height * at.y + Self.words / 2)
         }
       }
     }
@@ -110,8 +113,8 @@ private struct FlowPicture: View {
   private func draw(_ line: Line, _ context: GraphicsContext, _ size: CGSize, _ time: Double) {
     let a = Self.place(line.from), b = Self.place(line.to)
     let from = CGPoint(x: size.width * a.x, y: size.height * a.y), to = CGPoint(x: size.width * b.x, y: size.height * b.y)
-    // Engine and wheels lie on one height: their line runs straight, the others bend into the battery.
-    let bend: CGPoint = line.id == 2 ? CGPoint(x: (from.x + to.x) / 2, y: from.y) : CGPoint(x: line.from == .engine ? to.x : from.x, y: line.from == .engine ? from.y : to.y)
+    // Engine and wheels lie on one height: their line runs straight. The others bend, clear of all words.
+    let bend: CGPoint = line.id == 2 ? CGPoint(x: (from.x + to.x) / 2, y: from.y) : line.id < 2 ? CGPoint(x: size.width / 2, y: size.height * Self.place(.engine).y) : CGPoint(x: to.x, y: from.y)
     var path = Path()
     path.move(to: from)
     path.addQuadCurve(to: to, control: bend)
@@ -180,6 +183,7 @@ private struct FlowPicture: View {
       Text(word).font(.caption2).foregroundStyle(Color.dMuted)
     }
     .lineLimit(1).fixedSize()
+    .frame(height: size + Self.words, alignment: .top)
     .animation(.dSmooth, value: on)
   }
 

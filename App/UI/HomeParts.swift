@@ -189,7 +189,8 @@ struct MapPicture: View {
     ZStack {
       Color.dSurfaceAlt
       if let image {
-        Image(uiImage: image).resizable().scaledToFill().transition(.opacity)
+        // As large as its place, whatever the picture's shape is.
+        Color.clear.overlay { Image(uiImage: image).resizable().scaledToFill() }.clipped().transition(.opacity)
       } else {
         Image(systemName: "map").font(.title).foregroundStyle(Color.dMuted.opacity(0.6))
       }

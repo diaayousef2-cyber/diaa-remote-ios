@@ -510,7 +510,7 @@ private struct HeadCard: View {
     }
     if !trip.parked { add("Distance", trip.km, "km", 1) }
     add("Electricity", trip.kwh, "kWh", 2)
-    add("Consumption", trip.kwhPer100, "kWh/100 km", 1)
+    add("kWh per 100 km", trip.kwhPer100, "", 1)
     if (trip.fuel ?? 0) > 0 {
       add("Fuel", trip.fuel, "L", 2)
       add("Fuel per 100 km", trip.fuelPer100, "L", 1)
@@ -530,13 +530,13 @@ private struct HeadCard: View {
         Text(trip.start.formatted(date: .complete, time: .omitted)).font(.subheadline).foregroundStyle(Color.dMuted)
       }
       HStack(spacing: 10) {
-        Label(trip.start.formatted(date: .omitted, time: .shortened), systemImage: "play.circle.fill").foregroundStyle(Color.dSuccess)
+        Label(trip.start.formatted(date: .omitted, time: .shortened), systemImage: "play.circle.fill").foregroundStyle(Color.dSuccess).fixedSize()
         Rectangle().fill(Color.dBorder).frame(height: 1)
-        Text(Words.duration(trip.duration)).foregroundStyle(Color.dMuted)
+        Text(Words.duration(trip.duration)).foregroundStyle(Color.dMuted).fixedSize()
         Rectangle().fill(Color.dBorder).frame(height: 1)
-        Label(trip.end.formatted(date: .omitted, time: .shortened), systemImage: "flag.checkered").foregroundStyle(Color.dBlue)
+        Label(trip.end.formatted(date: .omitted, time: .shortened), systemImage: "flag.checkered").foregroundStyle(Color.dBlue).fixedSize()
       }
-      .font(.subheadline.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+      .font(.footnote.weight(.semibold)).monospacedDigit().lineLimit(1).dynamicTypeSize(...DynamicTypeSize.xxLarge)
       Tiles(minimum: 96, spacing: 14) { ForEach(figures) { HealthFigure(label: $0.id, value: $0.value, unit: $0.unit, size: 22) } }
       if let part = trip.electric, part < 0.995 {
         VStack(alignment: .leading, spacing: 6) {

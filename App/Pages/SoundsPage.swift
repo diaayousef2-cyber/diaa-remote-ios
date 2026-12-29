@@ -23,7 +23,7 @@ struct SoundsPage: View {
     ScrollView {
       LazyVStack(spacing: 14) {
         if session.off.contains("sounds") { SwitchedOff(title: "Sounds are off", name: "sounds", symbol: "speaker.slash.fill") }
-        SoundDesk(name: name(session.sounds.playing))
+        if !session.off.contains("sounds") { SoundDesk(name: name(session.sounds.playing)) }
         if session.offers("talk") {
           Button { router.open(.talk) } label: {
             HealthRow(symbol: "megaphone.fill", tint: .dWarning, title: "Speak through the car", detail: "Your own voice on the same speaker")
@@ -33,7 +33,7 @@ struct SoundsPage: View {
         }
         if case .failed(let why) = state { RetryNote(message: why) { Task { await load() } } }
         if groups.isEmpty {
-          if state != .ready { SkeletonGrid(count: 6, height: 104) }
+          if state != .ready && !session.off.contains("sounds") { SkeletonGrid(count: 6, height: 104) }
         } else {
           moments
           ForEach(groups) { group in library(group) }

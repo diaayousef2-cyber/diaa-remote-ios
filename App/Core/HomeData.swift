@@ -34,7 +34,7 @@ import Observation
   private(set) var weather = Row()
   /// The way of the last drive: x and y from 0 to 100.
   private(set) var outline = [Int]()
-  @ObservationIgnored private var outlineOf = 0
+  private var outlineOf = 0
   /// `themes.list` without what no widget shows.
   private(set) var theme = Row()
   private(set) var log = [Row]()

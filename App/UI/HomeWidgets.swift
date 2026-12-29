@@ -11,7 +11,7 @@ struct WidgetView: View {
     content
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       // Its words have the room of its cell: beyond this size they would not fit.
-      .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+      .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
   }
 
   @ViewBuilder private var content: some View {
@@ -1129,9 +1129,12 @@ private struct SoundsWidget: View {
   let size: WidgetSize
   @Environment(Session.self) private var session
   @Environment(Router.self) private var router
+  @Environment(\.dynamicTypeSize) private var type
 
   var body: some View {
     let why: String = hindrance("sounds", session)
+    // Large words need a row each.
+    let most: Int = (size == .large ? 10 : 4) / (type >= .xxLarge ? 2 : 1)
     let sounds: [QuickSound] = QuickSounds.shared.shown(session)
     WidgetCard(title: "", symbol: "") {
       VStack(alignment: .leading, spacing: 9) {
@@ -1145,7 +1148,7 @@ private struct SoundsWidget: View {
         } else if sounds.isEmpty {
           WidgetNote(text: "Tap All to choose sounds for here.")
         } else {
-          QuickSoundsRow(sounds: Array(sounds.prefix(size == .large ? 10 : 4)))
+          QuickSoundsRow(sounds: Array(sounds.prefix(most)))
         }
       }
     }
