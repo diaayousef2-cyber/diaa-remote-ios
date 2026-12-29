@@ -142,7 +142,7 @@ struct HomePage: View {
       .overlay {
         if editing {
           HoldAndDrag(
-            tapped: { chosen = widget }, began: { begin(widget, cell, columns) }, moved: { move($0, columns) }, ended: { drop() })
+            name: widget.kind.title, tapped: { chosen = widget }, began: { begin(widget, cell, columns) }, moved: { move($0, columns) }, ended: { drop() })
         }
       }
       .overlay(alignment: .topLeading) {
@@ -301,6 +301,7 @@ struct WidgetGrid<Content: View>: View {
 
 /// Held a moment, the widget comes along; moved at once, the page scrolls. Near an edge the page goes on by itself.
 private struct HoldAndDrag: UIViewRepresentable {
+  let name: String
   let tapped: () -> Void
   let began: () -> Void
   /// How far from where it was taken, in the page's points, however the page scrolled.
@@ -318,7 +319,9 @@ private struct HoldAndDrag: UIViewRepresentable {
     view.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap)))
     view.isAccessibilityElement = true
     view.accessibilityTraits = .button
-    view.accessibilityLabel = "Options"
+    view.accessibilityLabel = name
+    view.accessibilityHint = "Opens its options"
+    view.accessibilityIdentifier = "widget " + name
     return view
   }
 

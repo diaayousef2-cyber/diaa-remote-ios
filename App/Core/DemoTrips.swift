@@ -182,8 +182,10 @@
     }
 
     private static func routes(_ rows: [Row]) -> [Row] {
-      let ways = Dictionary(grouping: rows.filter { !$0.flag("parked") }) { $0.str("from") + ">" + $0.str("to") }.values.filter { $0.count > 1 }
-      let sorted = ways.sorted { ($0.count, $0[0].str("from")) > ($1.count, $1[0].str("from")) }
+      let drives: [Row] = rows.filter { !$0.flag("parked") }
+      let groups: [String: [Row]] = Dictionary(grouping: drives) { $0.str("from") + ">" + $0.str("to") }
+      let ways: [[Row]] = groups.values.filter { $0.count > 1 }
+      let sorted: [[Row]] = ways.sorted { a, b in a.count == b.count ? a[0].str("from") > b[0].str("from") : a.count > b.count }
       return sorted.prefix(8).map { group -> Row in
         let n = Double(group.count), sum = sums(group)
         let best: Row = group.min { ($0.num("costPer100") ?? 0) < ($1.num("costPer100") ?? 0) } ?? group[0]
@@ -198,7 +200,12 @@
 
     private static func route(_ row: Row) -> [Int] {
       let line = row.ints("outline")
-      return stride(from: 0, to: line.count, by: 2).flatMap { [25_260_000 - line[$0 + 1] * 1_500, 55_160_000 + line[$0] * 1_700] }
+      var out = [Int]()
+      for i in stride(from: 0, to: line.count - 1, by: 2) {
+        out.append(25_260_000 - line[i + 1] * 1_500)
+        out.append(55_160_000 + line[i] * 1_700)
+      }
+      return out
     }
 
     private static func detail(_ id: Int) -> Row? {
@@ -221,7 +228,8 @@
       func along(_ part: Double, _ axis: Int) -> Any {
         guard way.count >= 4 else { return NSNull() }
         let at = part * Double(way.count / 2 - 1), i = min(way.count / 2 - 2, Int(at)), f = at - Double(i)
-        return Int((Double(way[i * 2 + axis]) * (1 - f) + Double(way[i * 2 + 2 + axis]) * f).rounded())
+        let a = Double(way[i * 2 + axis]), b = Double(way[i * 2 + 2 + axis])
+        return Int((a + (b - a) * f).rounded())
       }
       let parts = (0..<count).map { Double($0) / Double(count - 1) }
       let start = row.int("start"), far = km > 100, burnt = row.num("fuel") ?? 0
