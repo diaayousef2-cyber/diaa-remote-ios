@@ -80,7 +80,7 @@ enum ShortLinks {
       guard session.online, session.can("location") else { return }
       seen = count
       let began = Date()
-      let text = await Self.text(board)
+      let text = await Self.text()
       let place = text.map(MapLink.isPlace) ?? false
       trace(session, "text \(text ?? "nil")")
       // A quick answer means that iOS did not ask. It asked for digits that were no place: not again, until
@@ -107,14 +107,14 @@ enum ShortLinks {
     return found.contains(\.probableWebURL) || found.contains(\.links) ? .link : found.isEmpty ? .nothing : .number
   }
 
-  private static func text(_ board: UIPasteboard) async -> String? {
-    guard let item = board.itemProviders.first else { return nil }
-    if let text = await load(NSString.self, item) { return text as String }
-    return await load(NSURL.self, item)?.absoluteString
-  }
-
-  private static func load<T: NSItemProviderReading>(_ type: T.Type, _ item: NSItemProvider) async -> T? {
-    guard item.canLoadObject(ofClass: type) else { return nil }
-    return await withCheckedContinuation { done in _ = item.loadObject(ofClass: type) { value, _ in done.resume(returning: value as? T) } }
+  /// Waits for the owner's answer when iOS asks, so not on the main thread. (Item providers of the clipboard
+  /// answer with nothing here, without iOS asking at all.)
+  private static func text() async -> String? {
+    await withCheckedContinuation { done in
+      DispatchQueue.global(qos: .userInitiated).async {
+        let board = UIPasteboard.general
+        done.resume(returning: board.hasStrings ? board.string : board.url?.absoluteString)
+      }
+    }
   }
 }
