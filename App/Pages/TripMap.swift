@@ -40,6 +40,8 @@ struct TripMap: UIViewRepresentable {
   let part: Double?
   var follow = false
   var live = false
+  /// Metres a second of the replay: the faster, the higher the map is followed from.
+  var pace = 0.0
   /// More room at the bottom for what lies over the map.
   var bottom: CGFloat = 40
 
@@ -202,8 +204,11 @@ struct TripMap: UIViewRepresentable {
       heading = at.heading
       if let car, let view = map.view(for: car) { turn(view, map) }
       if trip.follow {
-        let height = min(6000, max(1200, map.camera.centerCoordinateDistance))
-        map.setCamera(MKMapCamera(lookingAtCenter: point, fromDistance: following ? height : 2500, pitch: 0, heading: 0), animated: false)
+        if following {
+          map.setCenter(point, animated: false)
+        } else {
+          map.setCamera(MKMapCamera(lookingAtCenter: point, fromDistance: min(30_000, max(2500, trip.pace * 3.5)), pitch: 0, heading: 0), animated: false)
+        }
       }
     }
 

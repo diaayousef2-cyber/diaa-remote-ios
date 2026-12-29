@@ -126,7 +126,7 @@ struct TripDetailPage: View {
   private(set) var used = false
   @ObservationIgnored private var began = Date()
   @ObservationIgnored private var from = 0.0
-  @ObservationIgnored private var seconds = 12.0
+  @ObservationIgnored private(set) var seconds = 12.0
 
   func length(of trip: Trip?) { seconds = min(24, max(8, 7 + (trip?.km ?? 0) / 4)) }
 
@@ -183,7 +183,8 @@ private struct ReplayMap: View {
   var body: some View {
     Playing(replay: replay) { part in
       TripMap(
-        track: track, route: detail.route, shade: shade, part: replay.used || follow ? part : nil, follow: follow, live: !detail.editable && !detail.trip.parked, bottom: bottom)
+        track: track, route: detail.route, shade: shade, part: replay.used || follow ? part : nil, follow: follow, live: !detail.editable && !detail.trip.parked,
+        pace: (detail.trip.km ?? 0) * 1000 / replay.seconds, bottom: bottom)
         .onChange(of: part) { _, now in replay.settle(now) }
     }
   }

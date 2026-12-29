@@ -31,27 +31,33 @@ final class GestureTests: DemoCase {
     XCUIDevice.shared.orientation = .portrait
   }
 
+  /// In reading order: beside each other on an iPad, under each other on an iPhone.
+  private func before(_ a: XCUIElement, _ b: XCUIElement) -> Bool {
+    let a = a.frame, b = b.frame
+    return a.minY < b.minY - 5 || abs(a.minY - b.minY) <= 5 && a.minX < b.minX
+  }
+
   func testWidgetsMove() {
     open("home", show: "edit")
     let first = app.otherElements["widget Car"], other = app.otherElements["widget Charging"]
     let element = first.waitForExistence(timeout: 10) ? first : app.buttons["widget Car"]
     let below = other.exists ? other : app.buttons["widget Charging"]
     XCTAssertTrue(element.exists && below.exists)
-    XCTAssertLessThan(element.frame.minY, below.frame.minY)
+    XCTAssertTrue(before(element, below))
     // Moved at once the page scrolls, held a moment the widget comes along.
     app.swipeUp()
     app.swipeDown()
     sleep(1)
-    XCTAssertLessThan(element.frame.minY, below.frame.minY)
+    XCTAssertTrue(before(element, below))
     let y = element.frame.minY
     element.press(forDuration: 0.5, thenDragTo: below, withVelocity: .slow, thenHoldForDuration: 0.6)
     sleep(1)
     picture("moved")
-    XCTAssertLessThan(below.frame.minY, element.frame.minY)
+    XCTAssertTrue(before(below, element))
     XCTAssertLessThan(abs(below.frame.minY - y), 60)
     app.buttons["Undo"].tap()
     sleep(1)
-    XCTAssertLessThan(element.frame.minY, below.frame.minY)
+    XCTAssertTrue(before(element, below))
     app.buttons["Remove Charging"].tap()
     sleep(1)
     XCTAssertFalse(below.exists)
