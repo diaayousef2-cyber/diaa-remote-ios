@@ -546,6 +546,8 @@ struct HealthRow: View {
   let title: String
   let detail: String
   var trailing = ""
+  /// A code, in letters of one width.
+  var code = true
   var opens = true
 
   var body: some View {
@@ -558,7 +560,7 @@ struct HealthRow: View {
       }
       .multilineTextAlignment(.leading)
       .frame(maxWidth: .infinity, alignment: .leading)
-      if !trailing.isEmpty { Text(trailing).font(.caption.monospaced()).foregroundStyle(Color.dMuted).fixedSize() }
+      if !trailing.isEmpty { Text(trailing).font(code ? .caption.monospaced() : .subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Color.dMuted).fixedSize() }
       if opens {
         Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Color.dMuted.opacity(0.7))
           .flipsForRightToLeftLayoutDirection(true).accessibilityHidden(true)

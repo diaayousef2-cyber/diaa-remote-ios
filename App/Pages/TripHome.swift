@@ -380,7 +380,7 @@ private struct RecordsCard: View {
       VStack(spacing: 0) {
         ForEach(stats.records) { best in
           if best.id != stats.records.first?.id { Divider().overlay(Color.dBorder.opacity(0.4)) }
-          Button { open(best.trip) } label: { HealthRow(symbol: look(best).1, tint: look(best).2, title: look(best).0, detail: detail(best), trailing: value(best)) }
+          Button { open(best.trip) } label: { HealthRow(symbol: look(best).1, tint: look(best).2, title: look(best).0, detail: detail(best), trailing: value(best), code: false) }
             .buttonStyle(PressableStyle(scale: 0.98))
         }
       }
