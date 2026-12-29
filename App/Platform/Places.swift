@@ -63,9 +63,6 @@ enum ShortLinks {
   /// Only for an app in front: call it when it comes there and when the car is reached.
   func look(_ session: Session) {
     let store = UserDefaults.standard
-    #if DEBUG
-      if DemoCar.arguments.contains("-digits") { store.removeObject(forKey: Pref.clipNumbers) }
-    #endif
     guard !busy, session.online, session.can("location"), store.bool(forKey: Pref.clipPlaces) else { return }
     let board = UIPasteboard.general, count = board.changeCount
     guard count != seen else { return }
@@ -73,7 +70,6 @@ enum ShortLinks {
     Task {
       defer { busy = false }
       let sight = await Self.sight(board)
-      trace(session, "sight \(sight.map { "\($0)" } ?? "none")")
       guard let sight, board.changeCount == count else { return }
       guard sight == .link || sight == .number && store.bool(forKey: Pref.clipNumbers) else { return seen = count }
       // Gone meanwhile: looked at again when the car is back, without a question for nothing.
@@ -82,14 +78,6 @@ enum ShortLinks {
       let began = Date()
       let text = await Self.text()
       let place = text.map(MapLink.isPlace) ?? false
-      trace(session, "text \(text ?? "nil")")
-      #if DEBUG
-        if text == nil, DemoCar.arguments.contains("-trace") {
-          try? await Task.sleep(for: .seconds(4))
-          let state = UIApplication.shared.applicationState.rawValue
-          trace(session, "main \(state) \(UIPasteboard.general.string ?? "nil")")
-        }
-      #endif
       // A quick answer means that iOS did not ask. It asked for digits that were no place: not again, until
       // a read shows that the owner allowed pasting for good.
       let asked = Date().timeIntervalSince(began) > 0.4
@@ -97,12 +85,6 @@ enum ShortLinks {
       if store.bool(forKey: Pref.clipNumbers) != numbers { store.set(numbers, forKey: Pref.clipNumbers) }
       if let text, place { session.places.clipboard(text) }
     }
-  }
-
-  private func trace(_ session: Session, _ text: String) {
-    #if DEBUG
-      if DemoCar.arguments.contains("-trace") { session.toast(text) }
-    #endif
   }
 
   /// Nil when iOS did not say.
@@ -114,8 +96,7 @@ enum ShortLinks {
     return found.contains(\.probableWebURL) || found.contains(\.links) ? .link : found.isEmpty ? .nothing : .number
   }
 
-  /// Waits for the owner's answer when iOS asks, so not on the main thread. (Item providers of the clipboard
-  /// answer with nothing here, without iOS asking at all.)
+  /// Waits for the owner's answer when iOS asks, so not on the main thread.
   private static func text() async -> String? {
     await withCheckedContinuation { done in
       DispatchQueue.global(qos: .userInitiated).async {

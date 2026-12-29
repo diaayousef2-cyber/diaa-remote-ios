@@ -184,6 +184,9 @@ ui)
   build || exit 1; ( cd Tests/UI && xcodegen generate --quiet ) || exit 1; bad=0; said=
   for kind in $(devices "$which"); do
     only "$kind"; installed "$kind" || { bad=1; said="$said$kind: not installed; "; continue; }
+    # As "Paste from Other Apps: Allow" in the simulator's Settings; it cannot show the question itself.
+    sqlite3 "$HOME/Library/Developer/CoreSimulator/Devices/$(device "$kind")/data/Library/TCC/TCC.db" \
+      "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, flags) VALUES ('kTCCServicePasteboard', '$bundle', 0, 2, 2, 1, 0);" || stage "Pasting stays unallowed"
     result="$root/build/ui-$kind.xcresult"; log="$OUT/$kind.txt"
     for try in 1 2; do
       rm -rf "$result"
@@ -194,7 +197,6 @@ ui)
       if [ $status = 0 ] || grep -qE "Test Case .* started|error:.*[.]swift" "$log" || [ $try = 2 ]; then break; fi
       cp "$log" "$OUT/$kind-first.txt"; restart "$kind"; installed "$kind"
     done
-    limit 60 xcrun simctl spawn "$(device "$kind")" log show --last 4m --style compact --predicate 'process == "pasted" OR process == "druid" OR eventMessage CONTAINS[c] "pasteboard"' 2>/dev/null | tail -400 | cut -c1-400 > "$OUT/$kind-paste.txt"
     passed=$(grep -cE "Test Case .* passed" "$log"); [ $status = 0 ] && [ "$passed" -gt 0 ] || bad=1
     said="$said$kind: $passed passed, $(grep -cE "Test Case .* failed" "$log") failed; "
     limit 120 xcrun xcresulttool export attachments --path "$result" --output-path "$OUT/$kind" >/dev/null 2>&1

@@ -114,32 +114,32 @@ final class GestureTests: DemoCase {
   }
 }
 
-/// What iOS asks, and when, for a text another app copied.
+/// A text another app copied, with pasting allowed for good (the bench sets it as the owner would in Settings):
+/// the simulator of iOS 27 cannot show the question ("CFUserNotification authorization failure" of pasted).
 final class ClipboardTests: DemoCase {
-  private let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-  private var allow: XCUIElement { system.buttons["Allow Paste"] }
+  private var opened: XCUIElement { app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'your clipboard'")).firstMatch }
 
-  private func copied(_ text: String, _ flag: String = "trace") -> Bool {
+  private func opens(_ text: String) -> Bool {
     app.terminate()
     UIPasteboard.general.string = text
-    open("status", "trace", flag)
-    sleep(2)
-    picture("asked")
-    return allow.waitForExistence(timeout: 7)
+    open("status")
+    return opened.waitForExistence(timeout: 6)
   }
 
-  /// The one question is only for what looks like a place, and a yes opens it on the car.
-  func testAsksOnlyForPlaces() {
-    XCTAssertFalse(copied("Milk, bread and two lemons"), "asked for a plain text")
-    XCTAssertTrue(copied("https://www.google.com/maps/place/Tower/@25.1972,55.2744,17z"), "did not notice a link")
-    allow.tap()
-    let said = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Opened in'")).firstMatch
-    XCTAssertTrue(said.waitForExistence(timeout: 10))
+  func testPlacesOpen() {
+    XCTAssertFalse(opens("Milk, bread and two lemons"))
+    XCTAssertTrue(opens("https://www.google.com/maps/place/Tower/@25.1972,55.2744,17z"), "a link")
     picture("opened")
-    // Back within the same run: the same content is not sent again.
+    // Back within the same run: the same content is not sent again, another one is.
+    XCTAssertTrue(opened.waitForNonExistence(timeout: 10))
     XCUIDevice.shared.press(.home)
     app.activate()
-    XCTAssertFalse(allow.waitForExistence(timeout: 5), "asked twice for the same")
+    XCTAssertFalse(opened.waitForExistence(timeout: 5), "sent twice")
+    XCUIDevice.shared.press(.home)
+    UIPasteboard.general.string = "25.1972, 55.2744"
+    app.activate()
+    XCTAssertTrue(opened.waitForExistence(timeout: 6), "coordinates")
+    XCTAssertFalse(opens("482913"), "a code")
   }
 
   /// What iOS sees in a text without reading it: ClipWatch relies on it.
@@ -154,16 +154,5 @@ final class ClipboardTests: DemoCase {
       let found = try await UIPasteboard.general.detectedPatterns(for: all)
       print("PATTERNS \(text) => \(found.map { "\($0)" }.sorted())")
     }
-  }
-
-  /// Coordinates are asked for; a code only once, and then no digits any more.
-  func testDigits() {
-    XCTAssertTrue(copied("25.1972, 55.2744", "digits"), "did not notice coordinates")
-    allow.tap()
-    sleep(2)
-    XCTAssertTrue(copied("482913"))
-    allow.tap()
-    sleep(2)
-    XCTAssertFalse(copied("482914"), "asked for digits again")
   }
 }
