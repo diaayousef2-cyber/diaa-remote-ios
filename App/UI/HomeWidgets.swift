@@ -570,7 +570,10 @@ private struct LimitWidget: View {
         HStack {
           RollingText(text: "\(limit)%", size: 30, color: charge.enabled ? .dText : .dMuted)
           Spacer(minLength: 0)
-          Toggle("Charge limit", isOn: Binding(get: { charge.enabled }, set: { send($0, limit) })).labelsHidden().tint(Color.dElectric)
+          Toggle("Charge limit", isOn: Binding(get: { charge.enabled }, set: { on in
+            wish = nil
+            send(on, limit)
+          })).labelsHidden().tint(Color.dElectric)
         }
         HStack(spacing: 8) {
           step("minus", "Lower", limit - 5, off: limit <= 30)
@@ -589,7 +592,7 @@ private struct LimitWidget: View {
       // The last of several taps counts.
       guard let wish else { return }
       try? await Task.sleep(for: .milliseconds(700))
-      if !Task.isCancelled { send(true, wish) }
+      if !Task.isCancelled { send(charge.enabled, wish) }
     }
   }
 
