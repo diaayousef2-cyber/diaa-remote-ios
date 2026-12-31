@@ -82,7 +82,7 @@
       case "trips.stats":
         let last: Any = all.first.map { day($0).text } ?? NSNull()
         var out: Row = ["period": request.str("period"), "from": from.text, "to": to.text, "today": today.text, "zone": zone.identifier, "weekStart": 1]
-        out.merge(["firstDay": first.text, "lastDay": last, "currency": "AED", "totals": sums(rows), "bars": bars(rows, from, to)]) { $1 }
+        out.merge(["firstDay": first.text, "lastDay": last, "currency": "AED", "totals": sums(rows).merging(["live": DemoCar.arguments.contains("-drive")]) { $1 }, "bars": bars(rows, from, to)]) { $1 }
         out.merge(["records": records(rows), "routes": routes(rows)]) { $1 }
         if request.str("period") != "all", from > first {
           let length = min(to, today).number - from.number + 1, before = (from - (to.number - from.number + 1))

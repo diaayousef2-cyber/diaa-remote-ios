@@ -60,7 +60,7 @@ private struct PackCard: View {
 
   private func heat(_ pack: HealthBattery.Pack) -> String {
     guard let low = pack.coldest, let high = pack.hottest, low != high else { return Health.number(pack.hottest ?? pack.coldest) }
-    return Health.number(low) + "—" + Health.number(high)
+    return Health.number(low) + "–" + Health.number(high)
   }
 }
 
