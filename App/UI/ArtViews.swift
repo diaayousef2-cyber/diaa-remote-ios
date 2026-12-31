@@ -1093,11 +1093,11 @@ struct RangeArt: View {
     let live = item.live
     let ev: Double? = live["ev"]
     let fuel: Double? = live["fuel"]
-    let total: Double? = live["total"] ?? (ev == nil && fuel == nil ? nil : (ev ?? 0) + (fuel ?? 0))
+    let total: Double? = live["total"] ?? ev.flatMap { ev in fuel.map { ev + $0 } }
     VStack(alignment: .leading, spacing: 8) {
       HStack(alignment: .firstTextBaseline, spacing: 6) {
         RollingText(text: Show.whole(total), size: 32)
-        Text("km").font(.subheadline).foregroundStyle(Color.dMuted)
+        if total != nil { Text("km").font(.subheadline).foregroundStyle(Color.dMuted) }
         Spacer(minLength: 4)
         if let margin = live["margin"], margin >= 1 {
           Text("± " + Show.whole(margin) + " km").font(.subheadline.monospacedDigit())

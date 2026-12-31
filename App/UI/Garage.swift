@@ -35,13 +35,10 @@ struct GaragePage: View {
     .pageBackground()
     .navigationTitle(session.pairing == nil ? (welcome ? "Welcome" : "Connection") : "Pair")
     .navigationBarTitleDisplayMode(welcome ? .large : .inline)
-    .onAppear {
-      shown = true
-      session.measuring = true
-    }
+    .measures(session)
+    .onAppear { shown = true }
     .onDisappear {
       shown = false
-      session.measuring = false
       session.discover(false)
     }
     .onChange(of: searching, initial: true) { _, now in session.discover(now) }

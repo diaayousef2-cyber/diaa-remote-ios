@@ -47,15 +47,13 @@ import Observation
   /// DiaaTool's version on the car, once connected.
   private(set) var carVersion = ""
 
-  @ObservationIgnored private var measures = false
-  /// Set while someone looks at the round trip and the traffic.
-  var measuring: Bool {
-    get { measures }
-    set {
-      guard measures != newValue else { return }
-      measures = newValue
-      measure()
-    }
+  /// Views that show the round trip and the traffic, each under a name of its own: one may lie over another.
+  @ObservationIgnored private var measurers = Set<String>()
+  var measuring: Bool { !measurers.isEmpty }
+  func measure(_ on: Bool, for name: String) {
+    let was = measuring
+    if on { measurers.insert(name) } else { measurers.remove(name) }
+    if was != measuring { measure() }
   }
 
   /// The error code of a request whose connection ended.
@@ -948,7 +946,7 @@ import Observation
 
   private func measure() {
     tickets.removeValue(forKey: "measure")?.cancel()
-    guard measures, active else {
+    guard measuring, active else {
       if roundTrip != nil { roundTrip = nil }
       return
     }
@@ -958,7 +956,7 @@ import Observation
     if let line, !line.waits(for: "ping") {
       let asked = self.now
       line.ask(["type": "ping", "time": 0], within: 10) { [weak self] result in
-        guard let self, self.measures, case .success = result else { return }
+        guard let self, self.measuring, case .success = result else { return }
         self.roundTrip = Int(((self.now - asked) * 1000).rounded())
       }
     }

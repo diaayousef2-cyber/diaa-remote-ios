@@ -158,8 +158,7 @@ struct StatsPill: View {
     .environment(\.colorScheme, .dark)
     .contentTransition(.numericText())
     .animation(.dSnappy, value: session.video.kbps)
-    .onAppear { session.measuring = true }
-    .onDisappear { session.measuring = false }
+    .measures(session)
     .allowsHitTesting(false)
     .accessibilityElement(children: .combine)
   }

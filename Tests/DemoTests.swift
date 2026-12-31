@@ -34,9 +34,11 @@ func demoTests() {
     session.charge.watch(true, for: "t")
     check(wait { session.charge.history.count > 2 })
     check(wait { session.place != nil })
-    session.measuring = true
+    session.measure(true, for: "a")
+    session.measure(true, for: "b")
+    session.measure(false, for: "b")
     check(wait { session.roundTrip != nil && session.bytesReceived > 1000 })
-    session.measuring = false
+    session.measure(false, for: "a")
     if wifi {
       var trips = 0
       session.ask("trips.list", TripQuery(.all).row) { if case .success(let row) = $0 { trips = row.rows("rows").count } }

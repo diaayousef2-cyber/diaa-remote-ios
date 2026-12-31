@@ -144,6 +144,13 @@ ble-home|dark|||ble
 ble-garage|dark|garage||ble
 ble-more|light|more||ble
 ble-share|dark|share||ble
+# A car that could read nothing: a dash everywhere, no number and no "off" or "closed".
+unread-home|dark|home||unread
+unread-status|light|status||unread
+unread-status-middle|dark|status|middle|unread
+unread-status-bottom|light|status|bottom|unread
+unread-controls|dark|controls||unread
+unread-controls-bottom|light|controls|bottom|unread
 # The owner edits the panels on the car while they are looked at here: before, and after by itself.
 controls-edit-1|dark|controls||edit wait3
 controls-edit-2|=|||wait5

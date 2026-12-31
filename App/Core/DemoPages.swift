@@ -11,6 +11,10 @@
     private var assigned: Row = ["lock": "lock_chime", "unlock": "unlock_spark", "start": "start_rise", "stop": "none", "reverse": "drive", "key": "key_ping"]
     private var values = [String: Any]()
     private var names = [Int: String]()
+    private var logs: Row = [
+      "logs_enabled": true, "log_successful_automations": true, "log_failed_holds": false, "log_scanned_conditions": false,
+      "log_detection_errors": true, "log_limit": 2000,
+    ]
 
     private var now: Int { Int(Date().timeIntervalSince1970 * 1000) }
 
@@ -39,6 +43,10 @@
       case "features.set":
         values[row.str("key")] = row["value"]
         return Self.features.compactMap { name, _ in rows(name).first { $0.str("key") == row.str("key") } }.first.map { ["row": $0] }
+      case "logs.settings.get": return logs
+      case "logs.settings.set":
+        logs.merge(row.obj("settings")) { _, new in new }
+        return logs
       case "seats.list": return seats
       case "seats.rename":
         names[row.int("seat")] = row.str("name")

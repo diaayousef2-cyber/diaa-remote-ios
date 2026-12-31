@@ -29,8 +29,7 @@ struct MaintenancePage: View {
     .pageBackground()
     .navigationTitle("Maintenance")
     .watches(session.charge)
-    .onAppear { session.measuring = true }
-    .onDisappear { session.measuring = false }
+    .measures(session)
     .onChange(of: session.online) { _, on in if !on && busy { dropped = true } }
     .onChange(of: session.restarting) { was, now in
       // The session clears this when the car is back with a new identity, or when time is up.

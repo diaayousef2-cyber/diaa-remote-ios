@@ -422,6 +422,11 @@
       var row = readings[id] ?? ["id": id]
       if let live = arts[item.str("art")] { row["live"] = live }
       if item.str("kind") == "button" { if on.contains(name) { row["s"] = 1 } } else if let value = values[name] { row["v"] = value }
+      if Self.arguments.contains("-unread") {
+        // A car that could read nothing says so: null, never a number of before.
+        row = ["id": id, item.str("kind") == "button" ? "s" : "v": NSNull()]
+        if let live = arts[item.str("art")] { row["live"] = live.mapValues { _ in NSNull() } }
+      }
       readings[id] = row
     }
 
@@ -437,7 +442,7 @@
       let looking = peers.contains { $0.shown["status"]?.isEmpty == false }, charging = peers.contains { $0.charging }
       guard looking || charging else { return }
       step += 1
-      if looking && !still {
+      if looking && !still && !Self.arguments.contains("-unread") {
         let speed = (62 + 24 * sin(step / 7)).rounded(), pull = cos(step / 7)
         for item in panels["status"]?.obj("catalog").rows("items") ?? [] {
           switch item.str("art") {

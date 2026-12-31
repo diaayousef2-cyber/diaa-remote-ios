@@ -94,7 +94,7 @@ struct SettingsForm: View {
 
   private func known(_ field: SettingField) -> Bool {
     if case .optional = field.kind { return true }
-    return original[field.key] != nil
+    return original.has(field.key)
   }
 
   @ViewBuilder private func row(_ field: SettingField) -> some View {

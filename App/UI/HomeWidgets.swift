@@ -177,7 +177,7 @@ private struct CarWidget: View {
               RollingText(text: Show.percent(battery?.live["level"]), size: 28)
               Text(battery?.live["range"].map { Show.whole($0) + " km" } ?? "").font(.subheadline.weight(.medium)).foregroundStyle(Color.dMuted)
             }
-            DoorWords(pose: pose, known: Readout.doorsKnown(car?.live ?? [:]))
+            DoorWords(pose: pose, live: car?.live ?? [:])
             Text(climate?.live["inside"].map { Show.number($0) + "° inside" } ?? "").font(.footnote).foregroundStyle(Color.dMuted)
             PanelAge(panel: panel)
           }
@@ -204,18 +204,20 @@ private struct PanelAge: View {
 
 private struct DoorWords: View {
   let pose: CarPose
-  let known: Bool
+  let live: [String: Double]
 
   var body: some View {
     let open: Int = pose.doors.filter { $0 > 0 }.count + (pose.hood > 0 ? 1 : 0) + (pose.trunk > 0 ? 1 : 0)
     let windows: Int = pose.windows.filter { $0 > 0.02 }.count
     let calm: Bool = open == 0 && windows == 0
-    let known: Bool = known || !calm
+    let known: Bool = Readout.doorsKnown(live) || !calm
+    // The windows are named only when they were read.
+    let whole: Bool = ["win_fl", "win_fr", "win_rl", "win_rr"].allSatisfy { live[$0] != nil }
     VStack(alignment: .leading, spacing: 4) {
       Label(pose.lock == 0 ? "—" : pose.lock == 2 ? "Locked" : "Unlocked", systemImage: pose.lock == 1 ? "lock.open.fill" : "lock.fill")
         .foregroundStyle(pose.lock == 0 ? Color.dMuted : pose.lock == 2 ? .dSuccess : .dWarning)
       Label(
-        !known ? "—" : calm ? "All closed" : open > 0 ? "\(open) open" + (windows > 0 ? ", \(windows) windows" : "") : windows == 1 ? "1 window open" : "\(windows) windows open",
+        !known ? "—" : calm ? (whole ? "All closed" : "Doors closed") : open > 0 ? "\(open) open" + (windows > 0 ? ", \(windows) windows" : "") : windows == 1 ? "1 window open" : "\(windows) windows open",
         systemImage: open > 0 ? "car.side.front.open.fill" : "car.side.fill")
         .foregroundStyle(!known ? Color.dMuted : calm ? .dSuccess : .dWarning)
     }
@@ -236,7 +238,7 @@ private struct DoorsWidget: View {
         if size != .small { CarView(pose: pose).frame(width: 60) }
         VStack(alignment: .leading, spacing: 10) {
           if size == .small { Image(systemName: pose.lock == 1 ? "lock.open.fill" : "lock.fill").font(.title).foregroundStyle(pose.lock == 0 ? Color.dMuted : pose.lock == 2 ? .dSuccess : .dWarning) }
-          DoorWords(pose: pose, known: Readout.doorsKnown(car?.live ?? [:]))
+          DoorWords(pose: pose, live: car?.live ?? [:])
         }
       }
     }
@@ -283,7 +285,7 @@ private struct RangeWidget: View {
         RangeArt(item: item)
       } else if item != nil {
         VStack(alignment: .leading, spacing: 6) {
-          RollingText(text: Show.whole(item?.live["total"] ?? (ev == nil && fuel == nil ? nil : (ev ?? 0) + (fuel ?? 0)), " km"), size: 25)
+          RollingText(text: Show.whole(item?.live["total"] ?? ev.flatMap { ev in fuel.map { ev + $0 } }, " km"), size: 25)
           Label(Show.whole(ev, " km"), systemImage: "bolt.fill").foregroundStyle(Color.dElectric)
           Label(Show.whole(fuel, " km"), systemImage: "fuelpump.fill").foregroundStyle(Color.dEngine)
         }

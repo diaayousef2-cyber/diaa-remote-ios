@@ -48,7 +48,21 @@ private struct WatchCharge: ViewModifier {
   }
 }
 
+private struct Measures: ViewModifier {
+  let session: Session
+  @State private var name = UUID().uuidString
+
+  func body(content: Content) -> some View {
+    content
+      .onAppear { session.measure(true, for: name) }
+      .onDisappear { session.measure(false, for: name) }
+  }
+}
+
 extension View {
+  /// The round trip and the traffic are measured only while such a view is on screen.
+  func measures(_ session: Session) -> some View { modifier(Measures(session: session)) }
+
   /// The car tells about charging only while such a view is on screen.
   func watches(_ charge: ChargeModel) -> some View { modifier(WatchCharge(charge: charge)) }
 
