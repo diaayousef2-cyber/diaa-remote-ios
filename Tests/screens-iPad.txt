@@ -29,6 +29,8 @@ pair|dark||pair:fingerprint|new wait4
 talk-live|light|talk|talk:live|wait5
 trip-bottom|light|trips|trip:far+bottom|wait4
 features-light|light|features||
+charging-wide|light|charging||wide
+settings-wide|light|settings||wide
 talk-idle|dark|talk||
 talk-problem|dark|talk|talk:problem|wait3
 live-full-viewonly|dark|live|full|viewonly

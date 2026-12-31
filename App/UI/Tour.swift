@@ -6,7 +6,7 @@
   /// (a fresh demo car, page, look) and says when it stands still. See Tests/screens.sh.
   ///
   /// A line is "name|look|page|show|flags": look "=" keeps the car and only moves on; flags are demo
-  /// arguments without their dash ("busy ble") and "wait<seconds>".
+  /// arguments without their dash ("busy ble"), "lost" (the car goes away once the page stands) and "wait<seconds>".
   @MainActor @Observable final class Tour {
     private(set) var session: Session
     private(set) var router: Router
@@ -30,6 +30,10 @@
           try? FileManager.default.removeItem(at: next)
           let seconds: Double = show(line.trimmingCharacters(in: .whitespacesAndNewlines))
           try? await Task.sleep(for: .seconds(seconds))
+          if DemoCar.arguments.contains("-lost") {
+            session.disconnect()
+            try? await Task.sleep(for: .seconds(1))
+          }
           if let part = Demo.after("down").flatMap(Double.init) { Self.scroll(part / 100) }
           if let at = Demo.show.range(of: "+down"), let part = Double(Demo.show[at.upperBound...]) { Self.scroll(part / 100) }
           if Demo.show.hasSuffix("bottom") || Demo.show.hasSuffix("middle") {

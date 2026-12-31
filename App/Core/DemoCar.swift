@@ -468,6 +468,7 @@
           return ["period": request.str("period"), "from": today, "to": today, "today": today, "zone": "UTC", "weekStart": 1, "currency": "", "totals": Row(), "bars": Row(), "records": [Row](), "routes": [Row]()]
         case "trips.days": return ["days": [String](), "next": NSNull()]
         case "logs.system": return ["text": ""]
+        case "weather.get": return ["enabled": false]
         default: break
         }
       }
