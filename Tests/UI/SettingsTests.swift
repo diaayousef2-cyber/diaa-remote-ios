@@ -84,6 +84,7 @@ final class SettingsTests: DemoCase {
     search.tap()
     search.typeText("tyres")
     XCTAssertTrue(app.switches["Check the tyres"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.switches["Quiet mode in the garage"].waitForNonExistence(timeout: 5))
     picture("found")
   }
 }

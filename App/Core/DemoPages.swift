@@ -11,12 +11,17 @@
     private var assigned: Row = ["lock": "lock_chime", "unlock": "unlock_spark", "start": "start_rise", "stop": "none", "reverse": "drive", "key": "key_ping"]
     private var values = [String: Any]()
     private var names = [Int: String]()
+    private var switches = [Int: Bool]()
     private var logs: Row = [
       "logs_enabled": true, "log_successful_automations": true, "log_failed_holds": false, "log_scanned_conditions": false,
       "log_detection_errors": true, "log_limit": 2000,
     ]
 
     private var now: Int { Int(Date().timeIntervalSince1970 * 1000) }
+
+    private func switched(_ rule: Row) -> Row {
+      switches[rule.int("automation")].map { on in rule.merging(["enabled": on]) { $1 } } ?? rule
+    }
 
     /// The answer's fields; nil when it is another area's; an error's words after "!".
     func answer(_ type: String, _ row: Row) -> Row? {
@@ -43,6 +48,15 @@
       case "features.set":
         values[row.str("key")] = row["value"]
         return Self.features.compactMap { name, _ in rows(name).first { $0.str("key") == row.str("key") } }.first.map { ["row": $0] }
+      case "automations.list":
+        guard !DemoCar.arguments.contains("-empty"), var body = DemoData.answer(type, row) else { return nil }
+        let words = row.str("filter")
+        body["rows"] = body.rows("rows").filter { words.isEmpty || $0.str("name").localizedCaseInsensitiveContains(words) }.map(switched)
+        return body
+      case "automations.get": return DemoData.answer(type, row).map(switched)
+      case "automations.enable":
+        switches[row.int("automation")] = row.flag("enabled")
+        return DemoData.answer("automations.get", row).map(switched)
       case "logs.settings.get": return logs
       case "logs.settings.set":
         logs.merge(row.obj("settings")) { _, new in new }
