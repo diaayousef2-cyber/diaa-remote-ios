@@ -85,10 +85,7 @@ struct SettingsPage: View {
     let connection = session.connection
     return PageHead(
       session.car?.name ?? "No car yet", note: connection.words, symbol: connection.symbol, tint: connection.tint, lit: session.online,
-      live: connection.busy
-    ) {
-      Button("Change") { router.connection = true }.buttonStyle(PillButtonStyle())
-    }
+      live: connection.busy, end: { Button("Change") { router.connection = true }.buttonStyle(PillButtonStyle()) })
   }
 
   private var storage: some View {

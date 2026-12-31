@@ -165,9 +165,9 @@ struct SettingsForm: View {
     }.map(\.key))
   }
 
-  private func difference(_ fields: [SettingField]) throws -> Row {
+  private func difference(_ asked: [SettingField]) throws -> Row {
     var result = Row()
-    for field in fields {
+    for field in asked {
       let key = field.key
       let old: Any = original[key] ?? NSNull()
       switch field.kind {
