@@ -27,7 +27,7 @@ struct TripHome: View {
     if stats.first == nil && model.live == nil {
       EmptyNote("No drives yet", systemImage: "road.lanes", message: "Drive, and each trip appears here by itself.")
     } else {
-      RoadCard(stats: stats, kind: model.query.kind)
+      DistanceCard(stats: stats, kind: model.query.kind)
       figures(stats)
       HealthColumns {
         TripChartCard(stats: stats, metric: metric, chosen: $chosen) { query in model.choose(query, session) }
@@ -77,11 +77,11 @@ struct TripHome: View {
   }
 }
 
-// MARK: - The road
+// MARK: - Distance
 
-/// The period as a road seen from above: electric kilometres green, the engine's amber, the car where they
-/// end, and a flag where the period before got to.
-private struct RoadCard: View {
+/// The period's distance: electric kilometres green, the engine's amber, and a mark where the period before
+/// got to.
+private struct DistanceCard: View {
   let stats: TripStats
   let kind: TripQuery.Kind
 
@@ -100,7 +100,7 @@ private struct RoadCard: View {
         }
       }
       .accessibilityElement(children: .combine)
-      Road(km: sums.km, electric: sums.evKm, before: stats.before?.sums.km).frame(height: 62)
+      DistanceBar(km: sums.km, electric: sums.evKm, before: stats.before?.sums.km, live: sums.live).frame(height: 28)
       FlowLayout(spacing: 6) {
         FactChip(text: sums.drives == 1 ? "1 drive" : "\(sums.drives) drives", symbol: "car.side.fill", tint: .dAccent)
         if let part = sums.electric { FactChip(text: "\(Int((part * 100).rounded()))% electric", symbol: "bolt.fill", tint: .dElectric) }
@@ -108,9 +108,11 @@ private struct RoadCard: View {
         if sums.stood > 60_000 { FactChip(text: "Stood " + Words.duration(sums.stood), symbol: "parkingsign", tint: .dMuted) }
       }
       if let before = stats.before, let change = TripWords.change(stats.change(.distance)) {
-        Label(
-          (change == "the same" ? "The same distance as " : change + " than ") + TripWords.span(before.from, before.to, today: stats.today, kind: kind == .week ? .week : .custom),
-          systemImage: "flag.fill")
+        Label {
+          Text((change == "the same" ? "The same distance as " : change + " than ") + TripWords.span(before.from, before.to, today: stats.today, kind: kind == .week ? .week : .custom))
+        } icon: {
+          PeriodMark().scaleEffect(0.6)
+        }
           .font(.footnote).foregroundStyle(Color.dMuted)
       }
     }
@@ -120,32 +122,42 @@ private struct RoadCard: View {
   }
 }
 
-private struct Road: View {
+/// The kilometres as a progress bar, full at the longer of the two periods. It fills when it appears, follows
+/// every change, and light runs along it once; during a drive the light comes back every few seconds.
+private struct DistanceBar: View {
   let km: Double
   let electric: Double
   let before: Double?
+  let live: Bool
   @State private var arrived = false
+  @State private var light = false
+
+  private static let height: CGFloat = 16
 
   var body: some View {
     let most: Double = max(km, before ?? 0, 0.1)
     GeometryReader { proxy in
-      let length: CGFloat = max(1, proxy.size.width - 44)
-      let end: CGFloat = arrived ? length * CGFloat(km / most) : 0
-      let green: CGFloat = arrived ? length * CGFloat(electric / most) : 0
+      let length: CGFloat = max(1, proxy.size.width)
+      let filled: CGFloat = arrived && km > 0.05 ? max(Self.height, length * CGFloat(km / most)) : 0
+      let green: CGFloat = filled * CGFloat(min(1, max(0, electric / max(km, 0.1))))
       ZStack(alignment: .leading) {
-        Capsule().fill(Color.dText.opacity(0.13)).frame(height: 26)
-        Capsule().fill(Color.dEngine.opacity(0.85)).frame(width: max(0, end + 22), height: 26).opacity(km - electric > 0.05 ? 1 : 0)
-        Capsule().fill(Color.dElectric.opacity(0.85)).frame(width: max(0, green + 22), height: 26).opacity(electric > 0.05 ? 1 : 0)
-        lane.frame(height: 2).padding(.horizontal, 14)
-        if let before, before > 0.05 {
-          Image(systemName: "flag.fill").font(.system(size: 15, weight: .bold)).foregroundStyle(Color.dText.opacity(0.55))
-            .offset(x: length * CGFloat(before / most) + 14, y: -24)
+        Capsule().fill(Color.dText.opacity(0.1)).frame(height: Self.height)
+        ZStack(alignment: .leading) {
+          Rectangle().fill(LinearGradient(colors: [Color.dEngine.opacity(0.75), Color.dEngine], startPoint: .leading, endPoint: .trailing))
+          Rectangle().fill(LinearGradient(colors: [Color.dElectric.opacity(0.7), Color.dElectric], startPoint: .leading, endPoint: .trailing))
+            .frame(width: green)
+          LinearGradient(colors: [.white.opacity(0), .white.opacity(0.5), .white.opacity(0)], startPoint: .leading, endPoint: .trailing)
+            .frame(width: 90)
+            .offset(x: light ? length : -90)
         }
-        Image(systemName: "car.side.fill").font(.system(size: 25, weight: .semibold)).foregroundStyle(Color.dText)
-          .shadow(color: Color.dSurface, radius: 3)
-          .offset(x: end, y: -9)
+        .frame(width: filled, height: Self.height, alignment: .leading)
+        .clipShape(Capsule())
+        if let before, before > 0.05 {
+          PeriodMark().offset(x: min(length - PeriodMark.width, length * CGFloat(before / most)))
+            .opacity(arrived ? 1 : 0)
+        }
       }
-      .frame(maxHeight: .infinity, alignment: .bottom)
+      .frame(maxHeight: .infinity)
     }
     .environment(\.layoutDirection, .leftToRight)
     .animation(.dGentle, value: arrived)
@@ -153,20 +165,30 @@ private struct Road: View {
     .animation(.dGentle, value: electric)
     .animation(.dGentle, value: before)
     .onAppear { arrived = true }
+    .task(id: live) { await shine() }
     .accessibilityHidden(true)
   }
 
-  private var lane: some View {
-    Line().stroke(Color.dSurface.opacity(0.85), style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [9, 9]))
+  private func shine() async {
+    guard !UIAccessibility.isReduceMotionEnabled else { return }
+    var wait: Double = 0.7
+    repeat {
+      var still = Transaction()
+      still.disablesAnimations = true
+      withTransaction(still) { light = false }
+      do { try await Task.sleep(for: .seconds(wait)) } catch { return }
+      withAnimation(.easeInOut(duration: 1.1)) { light = true }
+      wait = 3
+    } while live && !Task.isCancelled
   }
+}
 
-  private struct Line: Shape {
-    func path(in rect: CGRect) -> Path {
-      var path = Path()
-      path.move(to: CGPoint(x: rect.minX, y: rect.midY))
-      path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
-      return path
-    }
+/// Where the period before ended; the same mark stands in front of the comparison under the bar.
+private struct PeriodMark: View {
+  static let width: CGFloat = 4
+
+  var body: some View {
+    Capsule().fill(Color.dText.opacity(0.7)).frame(width: Self.width, height: 26)
   }
 }
 
