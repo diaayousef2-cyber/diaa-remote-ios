@@ -34,6 +34,17 @@ func panelTests() {
     world.timers.pass(1)
     equal(link.last("panel.watch").ints("items"), [])
 
+    // Before its first reading a button has no state; what was asked of it shows, and goes again when refused.
+    let button = panel.items[1]!
+    equal(button.text, "—")
+    button.show(state: 0)
+    check(button.text != "—")
+    button.failed("no")
+    equal(button.text, "—")
+    check(button.reading["s"] is NSNull)
+    link.say(["type": "values", "values": [["id": 1, "s": 0] as Row]])
+    check(button.text != "—" && button.reading.int("s") == 0 && button.reading.has("s"))
+
     // The first reading is whole, later ones differences; null takes a part away.
     let car = session.status.items[101]!
     check(!car.current)

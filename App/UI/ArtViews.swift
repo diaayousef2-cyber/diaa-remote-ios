@@ -287,7 +287,7 @@ struct TyresArt: View {
     return VStack(alignment: edge, spacing: 1) {
       HStack(alignment: .firstTextBaseline, spacing: 3) {
         RollingText(text: Show.whole(kpa), size: 24, color: fine ? .dText : tone)
-        Text("kPa").font(.caption2).foregroundStyle(Color.dMuted)
+        if kpa != nil { Text("kPa").font(.caption2).foregroundStyle(Color.dMuted) }
       }
       if let t = live["t_" + place] {
         Text(Show.whole(t, " °C")).font(.caption.monospacedDigit()).foregroundStyle(Color.dMuted)
@@ -619,7 +619,7 @@ struct PowerArt: View {
           .offset(y: -(side - line) / 2)
         VStack(spacing: 0) {
           RollingText(text: shown, size: side * 0.2)
-          Text(kw.map { $0 < -0.05 } == true ? "kW into the battery" : "kW")
+          Text(kw.map { $0 < -0.05 ? "kW into the battery" : "kW" } ?? " ")
             .font(.system(size: Swift.max(10, side * 0.07))).foregroundStyle(Color.dMuted)
         }
         .offset(y: -side * 0.1)

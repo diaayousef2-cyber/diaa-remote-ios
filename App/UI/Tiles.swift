@@ -166,7 +166,7 @@ struct ControlMenu: View {
           Button {
             session.select(item, state: i)
           } label: {
-            if i == item.state {
+            if i == item.state && item.stated {
               Label(state.name, systemImage: "checkmark")
             } else {
               Text(state.name)
@@ -231,7 +231,7 @@ private struct ButtonTile: View {
     } label: {
       HStack(spacing: 11) {
         GlyphBadge(panel: panel, key: state?.icon ?? item.icon, tint: tint, lit: lit)
-        TileTitle(item: item, detail: item.placed && item.states.count > 1 ? state?.name ?? "" : "", lit: lit)
+        TileTitle(item: item, detail: item.placed && item.states.count > 1 ? state?.name ?? "—" : "", lit: lit)
         Spacer(minLength: 0)
       }
       .padding(.horizontal, 13)
@@ -502,7 +502,7 @@ struct QuickButton: View {
           .shimmer(item.busy, radius: 29)
         VStack(spacing: 0) {
           Text(item.name).font(.caption.weight(.medium)).foregroundStyle(Color.dText)
-          Text(item.states.count > 1 ? state?.name ?? "" : " ").font(.caption2).foregroundStyle(Color.dMuted)
+          Text(item.states.count > 1 ? state?.name ?? "—" : " ").font(.caption2).foregroundStyle(Color.dMuted)
         }
         .lineLimit(1).minimumScaleFactor(0.75)
       }

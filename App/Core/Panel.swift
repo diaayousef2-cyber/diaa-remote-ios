@@ -78,6 +78,8 @@ struct PanelSection: Identifiable {
   var placed: Bool { spec.placed }
 
   private(set) var state = 0
+  /// The state was ever read or asked for; before that no button says "Off".
+  private(set) var stated = false
   private(set) var value: Int?
   private(set) var live = [String: Double]()
   /// Read from the car on this connection (else it is what was last known).
@@ -87,6 +89,7 @@ struct PanelSection: Identifiable {
 
   /// What the car last said, while the item shows what was asked of it.
   @ObservationIgnored private var carState = 0
+  @ObservationIgnored private var carStated = false
   @ObservationIgnored private var carValue: Int?
   /// The item shows a request, not the car's reading.
   @ObservationIgnored private(set) var asked = false
@@ -95,7 +98,7 @@ struct PanelSection: Identifiable {
 
   init(_ spec: Spec) { self.spec = spec }
 
-  var currentState: ItemState? { states.indices.contains(state) ? states[state] : nil }
+  var currentState: ItemState? { stated && states.indices.contains(state) ? states[state] : nil }
   var named: ItemState? { value.flatMap { value in names.first { $0.value == value } } }
   var text: String {
     if kind == .button { return currentState?.name ?? "—" }
@@ -133,7 +136,10 @@ struct PanelSection: Identifiable {
   // MARK: what the car says
 
   func read(_ row: Row, whole: Bool, current now: Bool = true) {
-    if let index = row.whole("s") { carState = index }
+    if let index = row.whole("s") {
+      carState = index
+      carStated = true
+    }
     if row["v"] != nil { carValue = row.whole("v") }
     if whole || row["live"] is Row {
       var parts = whole ? [:] : live
@@ -154,7 +160,7 @@ struct PanelSection: Identifiable {
   /// What the car said last, in the form it says it.
   var reading: Row {
     var row: Row = ["id": id]
-    if kind == .button { row["s"] = carState } else { row["v"] = carValue ?? NSNull() }
+    if kind == .button { row["s"] = carStated ? carState : NSNull() } else { row["v"] = carValue ?? NSNull() }
     if !art.isEmpty { row["live"] = live }
     return row
   }
@@ -164,7 +170,10 @@ struct PanelSection: Identifiable {
   func show(state index: Int? = nil, value wanted: Int? = nil, busy running: Bool = true) {
     asked = true
     if failure != nil { failure = nil }
-    if let index, state != index { state = index }
+    if let index {
+      if state != index { state = index }
+      if !stated { stated = true }
+    }
     if let wanted, value != wanted { value = wanted }
     if busy != running { busy = running }
   }
@@ -183,11 +192,12 @@ struct PanelSection: Identifiable {
   func settle() {
     asked = false
     if state != carState { state = carState }
+    if stated != carStated { stated = carStated }
     if value != carValue { value = carValue }
   }
 
   /// Whether the car's reading is what is shown.
-  var agrees: Bool { kind == .button ? state == carState : value == carValue }
+  var agrees: Bool { kind == .button ? state == carState && stated == carStated : value == carValue }
 }
 
 /// The control or the status center: its catalog (kept on disk) and what its items read. Only the

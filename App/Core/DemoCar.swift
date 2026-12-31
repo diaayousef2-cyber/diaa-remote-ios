@@ -52,7 +52,7 @@
 
     static func session(timers: Timers) -> Session {
       let car = DemoCar(folder: ProcessInfo.processInfo.environment["DIAA_DEMO_DIR"])
-      if !arguments.contains("-drive") { car.park() }
+      if !arguments.contains("-drive") && !arguments.contains("-unread") { car.park() }
       if arguments.contains("-busy") { car.disturb() }
       if arguments.contains("-edit") { car.editing = 5 }
       let session = Session(

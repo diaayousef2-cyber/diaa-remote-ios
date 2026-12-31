@@ -125,7 +125,7 @@ struct TyreRow: View {
           VStack(alignment: .leading, spacing: 1) {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
               RollingText(text: Show.whole(kpa), size: 18, weight: .semibold)
-              Text("kPa").font(.caption2).foregroundStyle(Color.dMuted)
+              if kpa != nil { Text("kPa").font(.caption2).foregroundStyle(Color.dMuted) }
             }
             Text(Self.names[i]).font(.caption2).foregroundStyle(Color.dMuted)
           }
