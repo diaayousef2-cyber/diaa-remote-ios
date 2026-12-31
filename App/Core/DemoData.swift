@@ -73,14 +73,14 @@
     }
 
     private static let rules: [Row] = [
-      made(1, "Cool the cabin before I drive", "NORMAL", true, ["SetSignal", "Delay", "ShowMessage"], ["Inside > 35°", "Gear is P"], running: true),
-      made(2, "Quiet mode in the garage", "NORMAL", true, ["SetControl", "DrivingSound", "StopOutside"], ["Speed < 10", "Hold 3s"]),
-      made(3, "Stop at 80% on weekdays", "NORMAL", false, ["ChargeLimit", "Charging", "Log"], ["Mon to Fri", "Charging"], runs: "ALWAYS"),
-      made(4, "My seat when I sit down", "NORMAL", true, ["SetSeat", "SetControl", "ShowMessage"], ["Door closed"], section: "FACE"),
-      made(5, "First start of the month", "ONE_TIME", true, ["Ask", "LaunchApp"], ["Day is 1"], done: true),
+      made(1, "Cool the cabin before I drive", "NORMAL", true, ["SetSignal", "Delay", "ShowMessage"], ["Inside temperature > 35", "Gear = P"], running: true),
+      made(2, "Quiet mode in the garage", "NORMAL", true, ["SetControl", "DrivingSound", "StopOutside"], ["Speed < 10", "Hold(3s)"]),
+      made(3, "Stop at 80% on weekdays", "NORMAL", false, ["ChargeLimit", "Charging", "Log"], ["Time(\"Mon-Fri\")", "Charging = Yes"], runs: "ALWAYS"),
+      made(4, "My seat when I sit down", "NORMAL", true, ["SetSeat", "SetControl", "ShowMessage"], ["Driver door = Closed"], section: "FACE"),
+      made(5, "First start of the month", "ONE_TIME", true, ["Ask", "LaunchApp"], ["$day = 1"], done: true),
       made(6, "Good morning", "STARTUP", true, ["PlaySound", "WifiConnect", "WeatherUpdate", "ThemePlaylist", "SetSignal", "Delay", "LaunchApp", "SetControl"], [], more: 3),
-      made(7, "Check the tyres", "TIMED", true, ["WaitUntil", "ShowMessage"], ["Pressure < 210"]),
-      made(8, "Voice key opens the 360", "BUTTON", true, ["Tap", "SendKey"], [], trigger: "Voice button"),
+      made(7, "Check the tyres", "TIMED", true, ["WaitUntil", "ShowMessage"], ["Tyre pressure < 210"]),
+      made(8, "Voice key opens the 360", "BUTTON", true, ["Tap", "SendKey"], [], trigger: "304"),
       made(9, "Blind spot on demand", "GESTURE", false, ["BlindSpot"], [], trigger: "3 fingers left", error: "Line 4: SetSignl is not a function"),
     ]
 

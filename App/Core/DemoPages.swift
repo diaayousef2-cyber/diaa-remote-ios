@@ -50,17 +50,17 @@
     private var overview: Row {
       let hour = 3_600_000
       return [
-        "car": "on", "version": "6.5.0", "sleepMode": false, "playlist": true, "warnings": 1,
+        "car": "on", "version": "7.0.0", "sleepMode": false, "playlist": true, "warnings": 1,
         "trip": DemoTrips.all.first { !$0.flag("parked") }.map { $0.merging(["live": false]) { $1 }.filter { ["live", "start", "end", "duration", "km", "from", "to", "socStart", "socEnd"].contains($0.key) } } ?? [:],
         "weather": ["temperature": 29, "code": 1, "family": "partly", "text": "Partly cloudy", "place": "Marina", "at": now - 600_000] as Row,
         "faults": ["at": now - 26 * hour, "active": 1, "pending": 0, "stored": 3, "modules": 2] as Row,
         "service": ["days": 143, "km": 6_320] as Row,
         "automations": [
-          "active": true, "on": 7, "running": 1, "failing": 1, "broken": 0, "ranToday": 23, "failedToday": 1,
+          "active": true, "on": 7, "running": 1, "failing": 1, "broken": 0, "ranToday": 5, "failedToday": 1,
           "rows": [
-            ["automation": 9, "name": "Cool the cabin at 35°", "problem": "Line 4: unknown signal", "at": now - 900_000] as Row,
-            ["automation": 1, "name": "Fold mirrors when locked", "at": now - 2 * hour] as Row,
-            ["automation": 4, "name": "Welcome light", "at": now - 3 * hour] as Row,
+            ["automation": 2, "name": "Quiet mode in the garage", "problem": "Line 6: the car refused to set Driving sound", "at": now - 900_000] as Row,
+            ["automation": 1, "name": "Cool the cabin before I drive", "at": now - 30_000] as Row,
+            ["automation": 6, "name": "Good morning", "at": now - 3 * hour] as Row,
           ],
         ] as Row,
       ]

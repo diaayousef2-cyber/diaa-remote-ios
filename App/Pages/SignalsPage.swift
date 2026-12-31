@@ -14,6 +14,8 @@ struct SignalsPage: View {
   @State private var moreState = LoadState.idle
   @State private var version = 0
   @State private var opened: SignalInfo?
+  /// The names of values, for the signals followed: "P" says more than 1.
+  @State private var names = [SignalKey: SignalNames]()
 
   private var searching: Bool { !search.isEmpty || group != nil }
 
@@ -25,13 +27,15 @@ struct SignalsPage: View {
         if let group { chosen(group).transition(.dArrive) }
         if !searching {
           if model.followed.isEmpty {
-            PictureNote(text: "Open a group and star a signal to follow it live", symbol: "star.fill")
+            EmptyNote(
+              "Nothing followed yet", systemImage: "star.fill",
+              message: "Search a signal or open a group, then tap its star. Its value shows here live, with its last changes.")
           } else {
             CardTitle(title: "Followed", systemImage: "star.fill")
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 158), spacing: 12)], spacing: 12) {
               ForEach(model.followed) { signal in
                 Button { opened = signal } label: {
-                  SignalCard(signal: signal, watching: scene != .background)
+                  SignalCard(signal: signal, names: names[signal.id] ?? SignalNames([:]), watching: scene != .background)
                 }
                 .buttonStyle(PressableStyle())
                 .contextMenu {
@@ -42,7 +46,7 @@ struct SignalsPage: View {
               }
             }
           }
-          if !groups.isEmpty { groupTiles }
+          if !groups.isEmpty { groupTiles } else if state == .loading { SkeletonGrid(count: 6, height: 58) }
         }
         results
       }
@@ -59,6 +63,21 @@ struct SignalsPage: View {
     .task(id: "\(search)|\(group?.id ?? 0)|\(session.online)") {
       if !search.isEmpty { try? await Task.sleep(for: .milliseconds(400)) }
       if !Task.isCancelled && session.online { await load() }
+    }
+    .onChange(of: session.car?.id) { _, _ in names = [:] }
+    .task(id: "\(model.followed.map(\.id)) \(session.online)") { await name(model.followed) }
+  }
+
+  /// One after the other, each asked for once.
+  private func name(_ signals: [SignalInfo]) async {
+    for signal in signals where names[signal.id] == nil && signal.kind == "whole" {
+      let key = "signal \(signal.id)"
+      if PageCache.get(key, session) == nil {
+        guard session.online, !Task.isCancelled else { return }
+        guard let answer = try? await session.request("signals.info", ["signal": signal.id.wire]) else { continue }
+        PageCache.put(key, answer, session)
+      }
+      if let info = PageCache.get(key, session) { names[signal.id] = SignalNames(info) }
     }
   }
 
@@ -104,7 +123,14 @@ struct SignalsPage: View {
     if searching {
       if found.isEmpty {
         if state == .loading { SkeletonRows(count: 6, height: 60) }
-        if state == .ready { PictureNote(text: "No signal matches", symbol: "magnifyingglass") }
+        if state == .ready {
+          EmptyNote("No signal matches", systemImage: "magnifyingglass", message: "Commands and signals the car cannot read are not listed here.", actionTitle: "Show all") {
+            withAnimation(.dSmooth) {
+              search = ""
+              group = nil
+            }
+          }
+        }
       }
       ForEach(found) { signal in row(signal) }
       if next != nil && !found.isEmpty {
@@ -299,20 +325,21 @@ private struct Watching: ViewModifier {
 private struct SignalCard: View {
   @Environment(Session.self) private var session
   let signal: SignalInfo
+  let names: SignalNames
   let watching: Bool
 
   var body: some View {
     let live = session.signals.live(signal.id)
-    let names = SignalNames(PageCache.get("signal \(signal.id)", session) ?? [:])
     VStack(alignment: .leading, spacing: 8) {
       HStack(spacing: 8) {
         Image(systemName: signal.symbol).foregroundStyle(signal.tint).accessibilityHidden(true)
         Text(signal.name).font(.caption.weight(.semibold)).foregroundStyle(Color.dMuted).lineLimit(1)
         Spacer(minLength: 0)
-        StatusDot(color: live.known ? .dSuccess : .dMuted, size: 6)
+        StatusDot(color: live.fresh ? .dSuccess : .dMuted, size: 6)
       }
-      RollingText(text: names.text(live), size: 24).opacity(live.known ? 1 : 0.5)
-      Spark(points: live.points, tint: signal.tint).frame(height: 38)
+      RollingText(text: names.text(live), size: 24).opacity(live.fresh ? 1 : 0.5).lineLimit(1).minimumScaleFactor(0.6)
+      // Not read now: the line of before is only a shadow.
+      Spark(points: live.points, tint: signal.tint).frame(height: 38).opacity(live.fresh ? 1 : 0.35)
     }
     .padding(14)
     .cardSurface(tint: signal.tint)
@@ -388,7 +415,7 @@ private struct SignalSheet: View {
           FollowStar(signal: signal, on: session.signals.follows(signal.id))
         }
         VStack(alignment: .leading, spacing: 10) {
-          RollingText(text: names.text(live), size: 46).opacity(live.known ? 1 : 0.5)
+          RollingText(text: names.text(live), size: 46).opacity(live.fresh ? 1 : 0.5).lineLimit(2).minimumScaleFactor(0.5)
           if live.points.count > 1 { chart(live) }
           facts(live)
         }
@@ -426,6 +453,7 @@ private struct SignalSheet: View {
   private func facts(_ live: SignalLive) -> some View {
     let values = live.points.map(\.value)
     return FlowLayout(spacing: 8) {
+      if !live.fresh { FactChip(text: live.known ? "Not read now" : session.online ? "Waiting" : "Not connected", symbol: "clock", tint: .dMuted) }
       if values.count > 1 {
         FactChip(text: Words.number(values.min(), 3), symbol: "arrow.down.to.line", tint: .dBlue)
         FactChip(text: Words.number(values.max(), 3), symbol: "arrow.up.to.line", tint: .dDanger)

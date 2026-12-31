@@ -50,6 +50,8 @@ struct Destination: Codable, Identifiable, Equatable {
   private(set) var recents: [Destination]
   private(set) var suggestions = [MKLocalSearchCompletion]()
   private(set) var searching = false
+  /// Why the last search has no answer: nothing found, or this phone has no internet.
+  private(set) var problem = ""
   @ObservationIgnored private let completer = MKLocalSearchCompleter()
   @ObservationIgnored private var pause: Task<Void, Never>?
 
@@ -63,6 +65,7 @@ struct Destination: Codable, Identifiable, Equatable {
 
   func search(_ text: String, near region: MKCoordinateRegion?) {
     pause?.cancel()
+    problem = ""
     let query = text.trimmingCharacters(in: .whitespaces)
     guard query.count > 1 else {
       completer.cancel()
@@ -80,11 +83,17 @@ struct Destination: Codable, Identifiable, Equatable {
   }
 
   func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
+    guard searching else { return }
     suggestions = Array(completer.results.prefix(12))
+    problem = suggestions.isEmpty && !completer.isSearching ? "No place found" : ""
     searching = false
   }
 
   func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {
+    guard searching else { return }
+    suggestions = []
+    let code = (error as NSError).code
+    problem = code == Int(MKError.placemarkNotFound.rawValue) ? "No place found" : "The search needs this phone's internet"
     searching = false
   }
 
@@ -259,6 +268,11 @@ struct DestinationPage: View {
         .labelStyle(.iconOnly).buttonBorderShape(.capsule).tint(Color.dAccent)
       }
       if !text.isEmpty { results } else if place == nil && !model.recents.isEmpty { recents }
+      if session.off.contains("location") && place == nil {
+        InfoNote(text: OwnerSwitch.line("location"), symbol: "switch.2").padding(.horizontal, 6).padding(.bottom, 4)
+      } else if session.car == nil {
+        InfoNote(text: "Pair a car first: then places open on its screen.", symbol: "car.side").padding(.horizontal, 6).padding(.bottom, 4)
+      }
     }
     .padding(10)
     .glass(RoundedRectangle(cornerRadius: 24, style: .continuous))
@@ -296,7 +310,11 @@ struct DestinationPage: View {
         }
       }
     } else if model.suggestions.isEmpty {
-      if model.searching { line("Searching", "", "magnifyingglass").shimmer(true) }
+      if model.searching {
+        line("Searching", "", "magnifyingglass").shimmer(true)
+      } else if !model.problem.isEmpty {
+        line(model.problem, "Coordinates, a map link or a pin on the map work too", "mappin.slash")
+      }
     } else {
       ScrollView {
         VStack(spacing: 0) {

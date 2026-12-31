@@ -17,6 +17,8 @@ struct Rule: Identifiable {
   let actions: [String]
   let more: Int
   let conditions: [String]
+  /// The car says what it does only when it can read its script.
+  let told: Bool
   var enabled: Bool
 
   init(_ row: Row) {
@@ -34,24 +36,19 @@ struct Rule: Identifiable {
     actions = row.texts("actions")
     more = row.int("more")
     conditions = row.texts("conditions")
+    told = row.has("actions") || row.has("conditions")
     enabled = row.flag("enabled")
   }
+
+  var group: RuleStory.Group { RuleStory.group(kind: kind, section: section) }
+  /// What sets it off, and what it then does.
+  var when: String { RuleStory.when(kind: kind, runWhen: runWhen, trigger: trigger, conditions: conditions) }
+  var then: String { RuleStory.then(actions.map { ScriptWords.look($0).title }, more: more) }
 
   static let kinds: [(value: String, title: String)] = [
     ("NORMAL", "When something happens"), ("ONE_TIME", "One time"), ("STARTUP", "At car start"),
     ("TIMED", "Every so often"), ("BUTTON", "Steering button"), ("GESTURE", "Screen gesture"),
   ]
-
-  /// The known kinds in their order, then any the car has that this app does not know yet.
-  static func groups(_ rules: [Rule]) -> [(value: String, title: String)] {
-    let known = Set(kinds.map(\.value))
-    let others = Set(rules.map(\.kind)).subtracting(known).sorted()
-    return kinds + others.map { (value: $0, title: Words.title($0)) }
-  }
-
-  static func title(kind: String) -> String {
-    kinds.first { $0.value == kind }?.title ?? Words.title(kind)
-  }
 
   static func symbol(kind: String) -> String {
     switch kind {
@@ -87,9 +84,11 @@ struct Rule: Identifiable {
   private(set) var moreState = LoadState.idle
   private(set) var next = 0
   private(set) var working = Set<Int>()
-  @ObservationIgnored private var filter = ""
+  /// The search the rows belong to.
+  private(set) var filter = ""
   @ObservationIgnored private var car = ""
   @ObservationIgnored private var version = 0
+  @ObservationIgnored private var loaded = Date.distantPast
 
   private init() {}
 
@@ -100,7 +99,8 @@ struct Rule: Identifiable {
       rules = []
       gestures = []
       state = .idle
-    } else if !force && state == .ready && filter == self.filter {
+    } else if !force && state == .ready && filter == self.filter && Date().timeIntervalSince(loaded) < 30 {
+      // What runs and what is on changes in the car too: a page opened again looks again.
       return
     }
     guard session.can("automations") else { return }
@@ -119,9 +119,27 @@ struct Rule: Identifiable {
         if !answer.rows("gestures").isEmpty { gestures = answer.rows("gestures") }
         state = .ready
       }
+      loaded = Date()
     } catch {
       if mine == version { state = Task.isCancelled ? .idle : .failed(error.localizedDescription) }
     }
+  }
+
+  /// What runs ends within seconds: looked at again until it did. Ends with the page.
+  func follow(_ session: Session) async {
+    while !Task.isCancelled {
+      try? await Task.sleep(for: .seconds(5))
+      for rule in rules.filter(\.running).prefix(4) where !Task.isCancelled && !working.contains(rule.id) {
+        guard session.online, let answer = try? await session.request("automations.get", ["automation": rule.id]) else { continue }
+        take(answer)
+      }
+    }
+  }
+
+  /// A saved rule comes back without its short texts; the list has them.
+  func describe(_ rule: Rule, _ session: Session) async {
+    guard let answer = try? await session.request("automations.list", ["filter": rule.name]) else { return }
+    if let row = answer.rows("rows").first(where: { $0.int("automation") == rule.id }) { take(row) }
   }
 
   func more(_ session: Session) async {
@@ -201,10 +219,43 @@ struct Rule: Identifiable {
   }
 }
 
+extension RuleStory.Group {
+  var title: String {
+    switch self {
+    case .start: return "The car starts"
+    case .happens: return "Something happens"
+    case .time: return "Again and again"
+    case .person: return "A person"
+    case .button: return "A wheel button"
+    case .gesture: return "A gesture"
+    }
+  }
+  var symbol: String {
+    switch self {
+    case .start: return Rule.symbol(kind: "STARTUP")
+    case .happens: return Rule.symbol(kind: "NORMAL")
+    case .time: return Rule.symbol(kind: "TIMED")
+    case .person: return "faceid"
+    case .button: return Rule.symbol(kind: "BUTTON")
+    case .gesture: return Rule.symbol(kind: "GESTURE")
+    }
+  }
+  var tint: Color {
+    switch self {
+    case .start: return Rule.tint(kind: "STARTUP")
+    case .happens: return Rule.tint(kind: "NORMAL")
+    case .time: return Rule.tint(kind: "TIMED")
+    case .person: return .dAmber
+    case .button: return Rule.tint(kind: "BUTTON")
+    case .gesture: return Rule.tint(kind: "GESTURE")
+    }
+  }
+}
+
 struct AutomationsPage: View {
   private enum Show: Hashable {
-    case all, on, off, problems
-    case kind(String)
+    case all, off, problems
+    case group(RuleStory.Group)
   }
 
   @Environment(Session.self) private var session
@@ -214,52 +265,65 @@ struct AutomationsPage: View {
   @State private var question: Question?
   private let model = RulesModel.shared
 
-  private var chips: [(value: Show, title: String)] {
+  /// The car's own count of today; only while a link stands, for it is of a moment.
+  private var today: Row { session.online ? session.homeData.overview.obj("automations") : [:] }
+
+  /// Why its last run failed, for those the car names (four at most, trouble first).
+  private var failed: [Int: Row] {
+    let rows = today.rows("rows").filter { !$0.str("problem").isEmpty }
+    return Dictionary(rows.map { ($0.int("automation"), $0) }) { first, _ in first }
+  }
+
+  private func troubled(_ rule: Rule, _ failed: [Int: Row]) -> Bool { !rule.error.isEmpty || rule.enabled && failed[rule.id] != nil }
+
+  private func chips(_ failed: [Int: Row]) -> [(value: Show, title: String)] {
     // Counts only once every page is here, so that they are true.
     let whole = model.next == 0
     func name(_ title: String, _ count: Int) -> String { whole ? "\(title) \(count)" : title }
     let rules = model.rules
-    let on = rules.filter(\.enabled).count
-    var chips: [(value: Show, title: String)] = [
-      (.all, name("All", rules.count)), (.on, name("On", on)), (.off, name("Off", rules.count - on)),
-    ]
-    let broken = rules.filter { !$0.error.isEmpty }.count
-    if broken > 0 { chips.append((.problems, name("Problems", broken))) }
-    for kind in Rule.kinds {
-      let count = rules.filter { $0.kind == kind.value }.count
-      if count > 0 { chips.append((.kind(kind.value), name(kind.title, count))) }
+    var chips: [(value: Show, title: String)] = [(.all, name("All", rules.count))]
+    let trouble = rules.filter { troubled($0, failed) }.count, off = rules.filter { !$0.enabled }.count
+    if trouble > 0 || show == .problems { chips.append((.problems, name("Problems", trouble))) }
+    for group in RuleStory.Group.allCases {
+      let count = rules.filter { $0.group == group }.count
+      if count > 0 || show == .group(group) { chips.append((.group(group), name(group.title, count))) }
     }
+    if off > 0 || show == .off { chips.append((.off, name("Off", off))) }
     return chips
   }
 
-  private var visible: [Rule] {
+  private func visible(_ failed: [Int: Row]) -> [Rule] {
     model.rules.filter { rule in
       switch show {
       case .all: return true
-      case .on: return rule.enabled
       case .off: return !rule.enabled
-      case .problems: return !rule.error.isEmpty
-      case .kind(let kind): return rule.kind == kind
+      case .problems: return troubled(rule, failed)
+      case .group(let group): return rule.group == group
       }
     }
   }
 
   var body: some View {
+    let failed = failed
     ScrollView {
       LazyVStack(spacing: 12) {
-        SearchField(prompt: "Search names and scripts", text: $search)
-        if !model.rules.isEmpty { ChipPicker(options: chips, selection: $show) }
-        if model.state == .ready && !model.engine {
-          Banner(
-            text: "The automation engine in the car is not running", symbol: "exclamationmark.triangle.fill",
-            tint: .dWarning)
+        if !model.rules.isEmpty && model.filter.isEmpty && search.isEmpty {
+          head(failed)
+          look(failed)
         }
-        list
+        if !model.rules.isEmpty || !search.isEmpty || model.state != .ready {
+          SearchField(prompt: "Search names and scripts", text: $search)
+        }
+        if !model.rules.isEmpty { ChipPicker(options: chips(failed), selection: $show) }
+        list(failed)
       }
-      .pageColumn()
+      .pageColumn(1120)
     }
     .scrollDismissesKeyboard(.interactively)
-    .refreshable { await model.load(session, filter: search, force: true) }
+    .refreshable {
+      session.homeData.again()
+      await model.load(session, filter: search.trimmingCharacters(in: .whitespaces), force: true)
+    }
     .needsWiFi(session)
     .pageBackground()
     .navigationTitle("Automations")
@@ -277,34 +341,116 @@ struct AutomationsPage: View {
       }
     #endif
     .asks($question)
+    .wants(session.homeData, .overview)
     .task(id: "\(search) \(session.online)") {
       if !search.isEmpty { try? await Task.sleep(for: .milliseconds(350)) }
       if !Task.isCancelled {
         await model.load(session, filter: search.trimmingCharacters(in: .whitespaces))
       }
     }
+    .task(id: model.rules.contains(where: \.running)) {
+      if model.rules.contains(where: \.running) { await model.follow(session) }
+    }
   }
 
-  @ViewBuilder private var list: some View {
-    if case .failed(let why) = model.state {
-      RetryNote(message: why) { Task { await model.load(session, filter: search, force: true) } }
+  // MARK: The answer
+
+  private func head(_ failed: [Int: Row]) -> some View {
+    let rules = model.rules, whole = model.next == 0
+    let running = rules.filter(\.running).count
+    let on: Int? = whole ? rules.filter(\.enabled).count : today.whole("on")
+    let trouble = rules.filter { $0.enabled && troubled($0, failed) }.count
+    let title: String
+    if !model.engine { title = "Not running" }
+    else if running > 0 { title = running == 1 ? "1 is running" : "\(running) are running" }
+    else if let on { title = on == 0 ? "All are off" : on == 1 ? "1 is waiting" : "\(on) are waiting" }
+    else { title = "Waiting" }
+    return PageHead(
+      title, note: model.engine ? note(running, on) : "The automation service in the car has stopped.", symbol: "wand.and.stars",
+      tint: model.engine ? .dAccent : .dWarning, lit: !model.engine || on != 0, live: model.engine && running > 0,
+      below: {
+      if trouble > 0 || today.int("ranToday") > 0 {
+        FlowLayout(spacing: 8) {
+          if today.int("ranToday") > 0 { FactChip(text: "\(today.int("ranToday")) ran today", symbol: "checkmark", tint: .dSuccess) }
+          if trouble > 0 { FactChip(text: trouble == 1 ? "1 needs a look" : "\(trouble) need a look", symbol: "exclamationmark", tint: .dDanger) }
+        }
+      }
+    })
+  }
+
+  /// How many wait beside those that run; else which ran last.
+  private func note(_ running: Int, _ on: Int?) -> String {
+    if running > 0 {
+      guard let on, on > running else { return "" }
+      return on - running == 1 ? "1 more is waiting." : "\(on - running) more are waiting."
     }
-    let rules = visible
+    let last = today.rows("rows").filter { $0.int("at") > 0 }.max { $0.int("at") < $1.int("at") }
+    return last.map { "Last: \($0.str("name")), " + Self.ago($0.int("at")) } ?? ""
+  }
+
+  private static func ago(_ at: Int) -> String {
+    let date = Words.date(at)
+    return date.timeIntervalSinceNow > -60 ? "just now" : date.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated))
+  }
+
+  /// What runs and what went wrong, before all others.
+  @ViewBuilder private func look(_ failed: [Int: Row]) -> some View {
+    let some = model.rules.filter { $0.running || $0.enabled && troubled($0, failed) }.sorted { $0.running && !$1.running }
+    if !some.isEmpty && show == .all {
+      Card("Now", systemImage: "eye.fill") {
+        VStack(spacing: 0) {
+          ForEach(some.prefix(6)) { rule in
+            Button { editing = RuleDraft(rule) } label: {
+              HealthRow(
+                symbol: rule.running ? "play.circle.fill" : "exclamationmark.triangle.fill", tint: rule.running ? .dSuccess : .dDanger, title: rule.name,
+                detail: rule.running ? "Running now" : why(rule, failed[rule.id]))
+            }
+            .buttonStyle(PressableStyle(scale: 0.98))
+          }
+        }
+      }
+      .transition(.dArrive)
+    }
+  }
+
+  private func why(_ rule: Rule, _ row: Row?) -> String {
+    if !rule.error.isEmpty { return "Its script cannot be read. " + rule.error }
+    return row?.str("problem") ?? ""
+  }
+
+  // MARK: The list
+
+  @ViewBuilder private func list(_ failed: [Int: Row]) -> some View {
+    if case .failed(let why) = model.state {
+      RetryNote(message: why) { Task { await model.load(session, filter: search.trimmingCharacters(in: .whitespaces), force: true) } }
+    }
+    let rules = visible(failed)
     if rules.isEmpty && model.next == 0 {
       if model.state == .ready {
-        EmptyNote(
-          "Nothing here", systemImage: "wand.and.stars",
-          message: search.isEmpty && show == .all
-            ? "Write the first automation of this car." : "No automation matches.")
+        if search.isEmpty && show == .all {
+          EmptyNote(
+            "No automations yet", systemImage: "wand.and.stars",
+            message: "An automation does something by itself: when the car starts, when a door opens, when you press a wheel button.",
+            actionTitle: "New automation") { editing = RuleDraft.new }
+        } else {
+          EmptyNote("Nothing matches", systemImage: "line.3.horizontal.decrease.circle", message: "No automation fits the search and the choice above.", actionTitle: "Show all") {
+            withAnimation(.dSmooth) {
+              search = ""
+              show = .all
+            }
+          }
+        }
       } else if model.state == .loading || model.state == .idle {
         SkeletonRows(count: 6)
       }
     }
-    ForEach(Rule.groups(rules), id: \.value) { kind in
-      let group = rules.filter { $0.kind == kind.value }
-      if !group.isEmpty {
-        header(kind.value, kind.title, group)
-        ForEach(group) { rule in card(rule).transition(.dArrive) }
+    ForEach(RuleStory.Group.allCases, id: \.self) { group in
+      let mine = rules.filter { $0.group == group }
+      if !mine.isEmpty {
+        header(group, mine)
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 330), spacing: 12, alignment: .top)], spacing: 12) {
+          ForEach(mine) { rule in card(rule, failed[rule.id]).transition(.dArrive) }
+        }
       }
     }
     if model.next > 0 && model.state == .ready {
@@ -312,58 +458,38 @@ struct AutomationsPage: View {
     }
   }
 
-  private func header(_ kind: String, _ title: String, _ group: [Rule]) -> some View {
+  private func header(_ group: RuleStory.Group, _ rules: [Rule]) -> some View {
     HStack(spacing: 10) {
-      IconBadge(symbol: Rule.symbol(kind: kind), tint: Rule.tint(kind: kind), size: 30)
-      Text(title).font(.subheadline.weight(.bold)).foregroundStyle(Color.dText)
+      IconBadge(symbol: group.symbol, tint: group.tint, size: 30)
+      Text(group.title).font(.subheadline.weight(.bold)).foregroundStyle(Color.dText)
       Spacer()
-      Text("\(group.filter(\.enabled).count) of \(group.count) on").font(.caption.weight(.medium))
-        .monospacedDigit().foregroundStyle(Color.dMuted).contentTransition(.numericText())
+      if model.next == 0 {
+        Text("\(rules.filter(\.enabled).count) of \(rules.count) on").font(.caption.weight(.medium))
+          .monospacedDigit().foregroundStyle(Color.dMuted).contentTransition(.numericText())
+      }
     }
     .padding(.top, 10)
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(.isHeader)
   }
 
-  private func card(_ rule: Rule) -> some View {
-    let busy = model.working.contains(rule.id)
-    return VStack(alignment: .leading, spacing: 12) {
-      HStack(spacing: 12) {
-        Button { editing = RuleDraft(rule) } label: {
-          HStack(spacing: 10) {
-            Text(rule.name).font(.headline).foregroundStyle(Color.dText).lineLimit(2)
-              .multilineTextAlignment(.leading)
-            if rule.running { StatusDot(color: .dSuccess, pulsing: true) }
-            Spacer(minLength: 0)
-          }
-          .contentShape(Rectangle())
-        }
+  private func card(_ rule: Rule, _ trouble: Row?) -> some View {
+    let busy = model.working.contains(rule.id), tint = rule.group.tint
+    return HStack(alignment: .top, spacing: 12) {
+      Button { editing = RuleDraft(rule) } label: { RuleWords(rule: rule, problem: why(rule, rule.enabled ? trouble : nil)) }
         .buttonStyle(PressableStyle(scale: 0.98))
-        .accessibilityValue(rule.running ? "Running" : "")
-        Toggle(rule.name, isOn: Binding(
-          get: { rule.enabled },
-          set: { on in
-            Haptic.tap()
-            Task { await model.enable(rule, on, session) }
-          }))
-          .labelsHidden().tint(Rule.tint(kind: rule.kind))
-          .disabled(busy || (!rule.enabled && !rule.error.isEmpty))
-      }
-      Button { editing = RuleDraft(rule) } label: { RuleFlow(rule: rule) }
-        .buttonStyle(PressableStyle(scale: 0.98))
-      if !rule.error.isEmpty {
-        HStack(alignment: .top, spacing: 8) {
-          Image(systemName: "xmark.octagon.fill").foregroundStyle(Color.dDanger).accessibilityHidden(true)
-          Text(rule.error).foregroundStyle(Color.dText).lineLimit(2)
-        }
-        .font(.caption)
-        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-          RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.dDanger.opacity(0.14)))
-      }
+        .accessibilityHint("Opens the automation")
+      Toggle(rule.name, isOn: Binding(
+        get: { rule.enabled },
+        set: { on in
+          Haptic.tap()
+          Task { await model.enable(rule, on, session) }
+        }))
+        .labelsHidden().tint(tint)
+        .disabled(busy || (!rule.enabled && !rule.error.isEmpty))
     }
     .padding(14)
-    .cardSurface(tint: rule.enabled ? Rule.tint(kind: rule.kind) : nil)
+    .cardSurface(tint: rule.enabled ? tint : nil)
     .shimmer(busy)
     .animation(.dSmooth, value: rule.enabled)
     .contextMenu { actions(rule) }
@@ -386,77 +512,41 @@ struct AutomationsPage: View {
   }
 }
 
-/// What starts a rule, what has to be true, and what it then does, read from left to right.
-private struct RuleFlow: View {
+/// An automation read like a sentence, with a picture of the first thing it does.
+private struct RuleWords: View {
   let rule: Rule
+  let problem: String
 
   var body: some View {
-    let tint = Rule.tint(kind: rule.kind)
-    // On one line with as many actions as fit; only a long list of conditions takes a second one.
-    ViewThatFits(in: .horizontal) {
-      line(tint, 9)
-      line(tint, 5)
-      line(tint, 4)
-      line(tint, 3)
-      line(tint, 2)
-      VStack(alignment: .leading, spacing: 8) {
-        FlowLayout(spacing: 7) { start(tint) }
-        HStack(spacing: 7) { finish(6) }
+    let look = rule.actions.first.map(ScriptWords.look) ?? ScriptWords.Look(title: "", symbol: rule.group.symbol, tint: rule.group.tint)
+    HStack(alignment: .top, spacing: 12) {
+      IconBadge(symbol: look.symbol, tint: rule.enabled ? look.tint : .dMuted, size: 40)
+      VStack(alignment: .leading, spacing: 4) {
+        HStack(spacing: 7) {
+          if rule.running { StatusDot(color: .dSuccess, pulsing: true) }
+          Text(rule.name).font(.headline).foregroundStyle(Color.dText)
+        }
+        if rule.told {
+          Text("\(Text(rule.when).foregroundStyle(Color.dText)), \(rule.then).").font(.subheadline).foregroundStyle(Color.dMuted)
+        }
+        if rule.tracksDone && rule.done { note("Done for this start", "checkmark.circle.fill", .dSuccess) }
+        if !problem.isEmpty { note(problem, "exclamationmark.triangle.fill", .dDanger).padding(.top, 2) }
       }
+      .multilineTextAlignment(.leading)
+      .fixedSize(horizontal: false, vertical: true)
+      .frame(maxWidth: .infinity, alignment: .leading)
     }
-    .opacity(rule.enabled ? 1 : 0.55)
-    .frame(maxWidth: .infinity, alignment: .leading)
+    .opacity(rule.enabled || !problem.isEmpty ? 1 : 0.7)
     .contentShape(Rectangle())
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(words)
-    .accessibilityHint("Opens the automation")
+    .accessibilityElement(children: .combine)
+    .accessibilityValue(rule.running ? "Running" : "")
   }
 
-  private func line(_ tint: Color, _ most: Int) -> some View {
-    HStack(spacing: 7) {
-      start(tint)
-      finish(most)
+  private func note(_ text: String, _ symbol: String, _ tint: Color) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: 6) {
+      Image(systemName: symbol).foregroundStyle(tint).accessibilityHidden(true)
+      Text(text).foregroundStyle(Color.dText).lineLimit(3)
     }
-  }
-
-  /// What sets it off, and what must be true.
-  @ViewBuilder private func start(_ tint: Color) -> some View {
-    Image(systemName: Rule.symbol(kind: rule.kind)).font(.footnote.weight(.bold)).foregroundStyle(.white)
-      .frame(width: 32, height: 32).background(Circle().fill(tint))
-    if !rule.trigger.isEmpty { FactChip(text: rule.trigger, symbol: "hand.point.up.fill", tint: tint) }
-    if rule.section == "FACE" { FactChip(text: "One person", symbol: "faceid", tint: .dPurple) }
-    if rule.runWhen == "ASLEEP" { FactChip(text: "Asleep", symbol: "moon.zzz.fill", tint: .dPurple) }
-    if rule.runWhen == "ALWAYS" { FactChip(text: "Also asleep", symbol: "moon.fill", tint: .dPurple) }
-    ForEach(rule.conditions.indices, id: \.self) { i in
-      FactChip(text: rule.conditions[i], symbol: "line.3.horizontal.decrease", tint: .dBlue)
-    }
-  }
-
-  /// What it then does: the first actions, and how many more there are.
-  @ViewBuilder private func finish(_ most: Int) -> some View {
-    let shown = min(most, rule.actions.count)
-    let rest = rule.actions.count - shown + rule.more
-    Image(systemName: "arrow.forward").font(.footnote.weight(.bold)).foregroundStyle(Color.dMuted)
-      .frame(height: 32)
-    if rule.actions.isEmpty {
-      action(ScriptWords.Look(title: "Actions", symbol: "gearshape.fill", tint: .dAccent))
-    }
-    ForEach(0..<shown, id: \.self) { i in action(ScriptWords.look(rule.actions[i])) }
-    if rest > 0 {
-      Text("+\(rest)").font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(Color.dMuted).fixedSize()
-    }
-    if rule.tracksDone && rule.done { FactChip(text: "Done", symbol: "checkmark", tint: .dSuccess) }
-  }
-
-  private func action(_ look: ScriptWords.Look) -> some View {
-    Image(systemName: look.symbol).font(.footnote.weight(.semibold)).foregroundStyle(look.tint)
-      .frame(width: 32, height: 32)
-      .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(look.tint.opacity(0.18)))
-  }
-
-  private var words: String {
-    let parts = [Rule.title(kind: rule.kind), rule.trigger] + rule.conditions
-      + rule.actions.map { ScriptWords.look($0).title }
-    return parts.filter { !$0.isEmpty }.joined(separator: ", ")
+    .font(.caption)
   }
 }

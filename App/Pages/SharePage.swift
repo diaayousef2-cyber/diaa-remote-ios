@@ -35,6 +35,8 @@ struct SharePage: View {
           }
           .appearStagger(1)
           CarGallery(opened: $opened, trash: trash, space: zoom, ask: ask).appearStagger(2)
+        } else {
+          FilesAway().appearStagger(1)
         }
         if files || !board.localItems.isEmpty { LibraryCard(preview: $preview, bin: bin).appearStagger(3) }
       }
@@ -175,6 +177,21 @@ private struct DevicesCard: View {
     }
     .frame(maxWidth: .infinity).frame(height: 60)
     .padding(.bottom, 20)
+  }
+}
+
+/// Why there is only text here now, and what will come with Wi-Fi.
+private struct FilesAway: View {
+  @Environment(Session.self) private var session
+  @Environment(Router.self) private var router
+
+  var body: some View {
+    EmptyNote(
+      session.online ? "Files need Wi-Fi" : session.connection.busy ? "Looking for the car" : "Not connected", systemImage: "wifi",
+      message: session.online
+        ? "Text goes over Bluetooth too. Files, photos, screenshots and recordings appear as soon as the car is on Wi-Fi with this phone."
+        : "Text you send now waits here and goes out by itself. Files, screenshots and recordings appear once the car is reached over Wi-Fi.",
+      actionTitle: "Connection", action: { router.connection = true })
   }
 }
 
@@ -507,6 +524,8 @@ private struct CarGallery: View {
   @ViewBuilder private var list: some View {
     if board.loading {
       SkeletonGrid(count: 4, height: 118)
+    } else if !board.listProblem.isEmpty {
+      RetryNote(message: board.listProblem) { board.list(dvr: dvr, offset: board.currentPage) }
     } else if dvr && !board.dvrConfigured {
       PictureNote(text: "Choose the recording folder in Remote on the car", symbol: "folder.badge.gearshape")
     } else if items.isEmpty {

@@ -47,9 +47,10 @@ struct PlacesView: View {
       }
       map(places)
       Button("Add a place", systemImage: "plus") {
-        editing = SavedPlace(at: center ?? carPlace ?? CLLocationCoordinate2D(latitude: 0, longitude: 0))
+        if let start { editing = SavedPlace(at: start) }
       }
       .buttonStyle(PillButtonStyle(prominent: true))
+      .disabled(start == nil)
       if places.isEmpty {
         if model.placesState == .ready {
           EmptyNote(
@@ -65,6 +66,9 @@ struct PlacesView: View {
     .task { await model.loadPlaces(session) }
     .sheet(item: $editing) { place in PlaceEditor(place: place, model: model) }
   }
+
+  /// Where a new place begins: what the map shows, or the car while there is nothing on it yet.
+  private var start: CLLocationCoordinate2D? { model.places.isEmpty ? carPlace ?? center : center ?? carPlace }
 
   private var carPlace: CLLocationCoordinate2D? {
     session.place.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }

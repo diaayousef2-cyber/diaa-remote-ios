@@ -27,6 +27,8 @@ struct ThemesPage: View {
           if state != .ready {
             SkeletonGrid(count: 1, height: 210)
             SkeletonGrid(count: 6, height: 132)
+          } else {
+            EmptyNote("No themes", systemImage: "paintpalette.fill", message: "The car has no themes to show. Update DiaaTool there, or add your own pictures and videos in its Themes tab.")
           }
         } else {
           if let now = themes.first(where: { $0.id == selected }) {
@@ -90,6 +92,7 @@ struct ThemesPage: View {
       themes = row.rows("items").map(CarTheme.init)
       selected = row.str("selected")
       list = ThemePlaylist(row.obj("playlist"))
+      if !themes.contains(where: { $0.category == category }) { category = "" }
     }
   }
 
@@ -194,6 +197,8 @@ struct ThemePlaylist: Equatable {
 @MainActor @Observable final class ThemeThumbs {
   static let shared = ThemeThumbs()
   private(set) var known: [String: UIImage] = [:]
+  /// Each car has its own files, also under the same name.
+  @ObservationIgnored private var car = ""
   @ObservationIgnored private var wanted: [String] = []
   @ObservationIgnored private var refused: Set<String> = []
   @ObservationIgnored private var running = false
@@ -210,6 +215,13 @@ struct ThemePlaylist: Equatable {
   }
 
   func want(_ id: String, _ session: Session) {
+    let now = session.car?.id ?? ""
+    if car != now {
+      car = now
+      known = [:]
+      refused = []
+      wanted = []
+    }
     guard known[id] == nil, !wanted.contains(id), !refused.contains(id) else { return }
     wanted.append(id)
     guard !running else { return }
@@ -221,12 +233,11 @@ struct ThemePlaylist: Equatable {
 
   private func work(_ session: Session) async {
     defer { running = false }
-    let car = session.car?.id ?? ""
     // The newest on screen first: that is where the person looks.
     while let id = wanted.popLast() {
-      let file = Self.file(car, id)
+      let car = car, file = Self.file(car, id)
       if let kept = await Self.read(file) {
-        known[id] = kept
+        if self.car == car { known[id] = kept }
         continue
       }
       guard session.can("themes") else { continue }
@@ -236,7 +247,7 @@ struct ThemePlaylist: Equatable {
           refused.insert(id)
           continue
         }
-        known[id] = image
+        if self.car == car { known[id] = image }
         try? data.write(to: file)
       } catch {
         // Not asked again while this run lasts, unless the link was the reason.
@@ -269,7 +280,8 @@ struct ThemePicture: View {
       }
     }
     .animation(.dSmooth, value: image == nil)
-    .onAppear { ThemeThumbs.shared.want(theme.id, session) }
+    // Also when the link comes back while it is on screen.
+    .task(id: session.can("themes")) { ThemeThumbs.shared.want(theme.id, session) }
     .onDisappear { ThemeThumbs.shared.drop(theme.id) }
     .accessibilityHidden(true)
   }
@@ -390,7 +402,7 @@ private struct PlaylistCard: View {
         VStack(alignment: .leading, spacing: 2) {
           Text(list.on ? "Changes by itself" : "One theme stays").font(.subheadline.weight(.medium)).foregroundStyle(Color.dText)
           if let due = list.due, list.on {
-            Text("Next \(due.formatted(date: .omitted, time: .shortened))").font(.caption).foregroundStyle(Color.dMuted)
+            Text(next(due)).font(.caption).foregroundStyle(Color.dMuted)
           } else if list.entries.count < 2 {
             Text("Needs two themes").font(.caption).foregroundStyle(Color.dMuted)
           }
@@ -423,6 +435,14 @@ private struct PlaylistCard: View {
       }
     }
     .animation(.dSmooth, value: list)
+  }
+
+  /// "Deep sea at 4:59 PM", with the day when it is not today.
+  private func next(_ due: Date) -> String {
+    let clock = due.formatted(date: .omitted, time: .shortened)
+    let day = Calendar.current.isDateInToday(due) ? "" : due.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)) + ", "
+    // Shuffled, the car has not said which one it takes.
+    return (themes.first { $0.id == list.next }?.name ?? "Next one") + (day.isEmpty ? " at " : ", ") + day + clock
   }
 
   private var paceName: String {

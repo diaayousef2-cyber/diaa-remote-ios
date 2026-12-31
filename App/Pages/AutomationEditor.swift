@@ -40,6 +40,8 @@ struct AutomationEditor: View {
   @State private var verdict: Verdict?
   @State private var shakes = 0
   @State private var question: Question?
+  /// A person is being named, though nothing is typed yet.
+  @State private var naming = false
 
   private struct Verdict: Equatable {
     let good: Bool
@@ -219,6 +221,9 @@ struct AutomationEditor: View {
       if kind == "TIMED" { SpanPicker(title: "Every", ms: whole("timer")) }
       if kind == "GESTURE" {
         Picker("Gesture", selection: whole("trigger")) {
+          if !model.gestures.contains(where: { $0.int("code") == fields.int("trigger") }) {
+            Text(draft.rule?.kind == "GESTURE" && !(draft.rule?.trigger.isEmpty ?? true) ? draft.rule?.trigger ?? "" : "Choose").tag(fields.int("trigger"))
+          }
           ForEach(Array(model.gestures.enumerated()), id: \.offset) { _, gesture in
             Text(gesture.str("name")).tag(gesture.int("code"))
           }
@@ -238,7 +243,7 @@ struct AutomationEditor: View {
       if !pressed {
         Picker("For", selection: text("section")) {
           Text("Everyone").tag("GENERAL")
-          Text("One person").tag("FACE")
+          Text("By face").tag("FACE")
         }
         .pickerStyle(.segmented)
         if fields.str("section") == "GENERAL" {
@@ -248,19 +253,42 @@ struct AutomationEditor: View {
             Text("On or asleep").tag("ALWAYS")
           }
         } else if ["NORMAL", "ONE_TIME", "TIMED"].contains(kind) {
-          HStack {
-            Text("Person")
-            Spacer()
-            TextField("Name", text: text("faceUser")).multilineTextAlignment(.trailing)
-              .autocorrectionDisabled()
+          Picker("Person", selection: person) {
+            Text("Anyone").tag("")
+            Text("Anyone the car knows").tag("enrolled")
+            Text("An unknown face").tag("unknown")
+            Text("By name").tag("name")
           }
-          Picker("Is", selection: text("faceMatch")) {
-            Text("Seen now").tag("CURRENT")
-            Text("Seen last").tag("LAST")
+          if person.wrappedValue == "name" {
+            HStack {
+              Text("Name")
+              Spacer()
+              TextField("As in FaceID on the car", text: text("faceUser")).multilineTextAlignment(.trailing)
+                .autocorrectionDisabled()
+            }
+          }
+          if person.wrappedValue != "" {
+            Picker("Is", selection: text("faceMatch")) {
+              Text("Seen now").tag("CURRENT")
+              Text("Seen last").tag("LAST")
+            }
           }
         }
       }
     }
+  }
+
+  /// Who it is for: one of the car's words, or a name.
+  private var person: Binding<String> {
+    Binding(
+      get: {
+        let user = fields.str("faceUser").lowercased()
+        return naming || !["", "enrolled", "unknown"].contains(user) ? "name" : user
+      },
+      set: { choice in
+        naming = choice == "name"
+        fields["faceUser"] = naming ? "" : choice
+      })
   }
 
   /// The keys known by name; 0 stands for any other.
@@ -369,7 +397,9 @@ struct AutomationEditor: View {
     defer { working = false }
     do {
       let answer = try await session.request("automations.save", envelope)
+      let saved = Rule(answer)
       model.take(answer, edited: true)
+      if saved.id > 0 { Task { await model.describe(saved, session) } }
       Haptic.success()
       session.toast(isNew ? "Saved, switched off" : "Automation saved", .success)
       dismiss()

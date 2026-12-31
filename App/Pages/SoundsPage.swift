@@ -23,7 +23,7 @@ struct SoundsPage: View {
     ScrollView {
       LazyVStack(spacing: 14) {
         if session.off.contains("sounds") { SwitchedOff(title: "Sounds are off", name: "sounds", symbol: "speaker.slash.fill") }
-        if !session.off.contains("sounds") { SoundDesk(name: name(session.sounds.playing)) }
+        if !session.off.contains("sounds") { SoundDesk(name: name(session.sounds.playing), title: answer, note: groups.isEmpty ? "" : "Play one outside, or hear it first in the cabin.") }
         if session.offers("talk") {
           Button { router.open(.talk) } label: {
             HealthRow(symbol: "megaphone.fill", tint: .dWarning, title: "Speak through the car", detail: "Your own voice on the same speaker")
@@ -62,19 +62,27 @@ struct SoundsPage: View {
 
   // MARK: moments
 
+  /// How many moments have a sound, once the car said it for all of them.
+  private var answer: String {
+    let told = Self.events.compactMap { assigned[$0.id] }
+    guard told.count == Self.events.count else { return "The car's outside speaker" }
+    let on = told.filter { !["none", ""].contains($0) }.count
+    return on == 0 ? "The car makes no sound outside" : on == told.count ? "A sound for every moment" : "A sound for \(on) of \(told.count) moments"
+  }
+
   private var moments: some View {
     VStack(alignment: .leading, spacing: 10) {
       CardTitle(title: "When", systemImage: "bell.and.waves.left.and.right.fill")
       Tiles {
         ForEach(Self.events, id: \.id) { event in
           Menu {
-            Picker(event.name, selection: Binding(get: { assigned[event.id] ?? "none" }, set: { assign(event.id, $0) })) {
+            Picker(event.name, selection: Binding(get: { assigned[event.id] ?? "" }, set: { assign(event.id, $0) })) {
               Text("No sound").tag("none")
               if event.id == "reverse" { Text("The driving sound").tag("drive") }
               ForEach(groups.first { $0.id == event.kind }?.sounds ?? []) { Text($0.name).tag($0.id) }
             }
           } label: {
-            MomentTile(name: event.name, symbol: event.symbol, tint: event.tint, sound: chosen(event.id))
+            MomentTile(name: event.name, symbol: event.symbol, tint: event.tint, sound: chosen(event.id), on: !["none", ""].contains(assigned[event.id] ?? ""))
               .shimmer(working == event.id)
           }
           .buttonStyle(PressableStyle())
@@ -83,9 +91,10 @@ struct SoundsPage: View {
     }
   }
 
-  private func chosen(_ event: String) -> String? {
-    switch assigned[event] ?? "none" {
-    case "none", "": return nil
+  private func chosen(_ event: String) -> String {
+    switch assigned[event] ?? "" {
+    case "": return "—"
+    case "none": return "No sound"
     case "drive": return "Driving sound"
     case let id: return name(id)
     }
@@ -118,7 +127,7 @@ struct SoundsPage: View {
   }
 
   private func assign(_ event: String, _ sound: String) {
-    guard assigned[event] ?? "none" != sound else { return }
+    guard assigned[event] != sound else { return }
     working = event
     Task { @MainActor in
       defer { working = "" }
@@ -186,6 +195,8 @@ struct SoundGroup: Identifiable {
 /// The car with its sound, outside or in the cabin, the volume, and the way to stop it.
 private struct SoundDesk: View {
   let name: String
+  let title: String
+  let note: String
   @Environment(Session.self) private var session
   @State private var volume = 55.0
 
@@ -202,10 +213,11 @@ private struct SoundDesk: View {
         .frame(width: 84, height: 84)
         .accessibilityHidden(true)
         VStack(alignment: .leading, spacing: 4) {
-          Text(!on ? "The car's outside speaker" : model.inside ? "Playing inside" : "Playing outside").font(.headline).foregroundStyle(Color.dText)
-          Text(on ? name : "Play one outside, or hear it first in the cabin.").font(.subheadline)
-            .foregroundStyle(Color.dMuted).contentTransition(.opacity)
+          Text(!on ? title : model.inside ? "Playing inside" : "Playing outside").font(.title3.weight(.bold)).foregroundStyle(Color.dText)
+          let line = on ? name : note
+          if !line.isEmpty { Text(line).font(.subheadline).foregroundStyle(Color.dMuted).contentTransition(.opacity) }
         }
+        .fixedSize(horizontal: false, vertical: true)
         Spacer(minLength: 0)
         if on {
           Button("Stop", systemImage: "stop.fill") {
@@ -255,22 +267,23 @@ private struct MomentTile: View {
   let name: String
   let symbol: String
   let tint: Color
-  let sound: String?
+  let sound: String
+  let on: Bool
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       HStack {
-        IconBadge(symbol: symbol, tint: sound == nil ? .dMuted : tint, size: 38)
+        IconBadge(symbol: symbol, tint: on ? tint : .dMuted, size: 38)
         Spacer(minLength: 0)
         Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.bold)).foregroundStyle(Color.dMuted)
       }
       VStack(alignment: .leading, spacing: 2) {
         Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(Color.dText)
-        Text(sound ?? "No sound").font(.caption).foregroundStyle(Color.dMuted).lineLimit(1)
+        Text(sound).font(.caption).foregroundStyle(Color.dMuted).lineLimit(1)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(12)
-    .cardSurface(tint: sound == nil ? nil : tint)
+    .cardSurface(tint: on ? tint : nil)
     .accessibilityElement(children: .combine)
   }
 }

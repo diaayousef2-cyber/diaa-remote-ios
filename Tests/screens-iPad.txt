@@ -19,6 +19,11 @@ more-pages|light|charging||
 detail|dark|status|detail:battery|
 busy-home|light|||busy
 themes-dark|dark|themes||
+automations-dark|dark|automations||wide
+seats-light|light|seats||wide
+share-bottom|dark|share|bottom|
+signals-dark|dark|signals|follow|wide wait5
+sounds-light|light|sounds||wide
 weather-light|light|weather||
 seats-dark|dark|seats||
 trip|dark|trips|trip:far|wait4

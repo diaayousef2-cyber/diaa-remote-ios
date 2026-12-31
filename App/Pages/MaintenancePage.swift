@@ -93,13 +93,8 @@ struct MaintenancePage: View {
 
   private var restarts: some View {
     Card("Restart", systemImage: "power") {
-      HStack(spacing: 8) {
-        FactChip(text: "In P", symbol: "parkingsign", tint: .dBlue)
-        FactChip(text: "Car on", symbol: "power", tint: .dSuccess)
-        FactChip(text: "Standing still", symbol: "hand.raised.fill", tint: .dWarning)
-      }
-      .accessibilityElement(children: .ignore)
-      .accessibilityLabel("Only in P, with the car on and standing still")
+      Text(session.can("restart") ? "Only while the car is on, in P and standing still. This phone connects again by itself." : session.online ? "The car offers this phone no restart." : "Possible as soon as the car is reached.")
+        .font(.subheadline).foregroundStyle(Color.dMuted).fixedSize(horizontal: false, vertical: true)
       Group {
         HoldButton(title: "DiaaTool, a few seconds", symbol: "arrow.clockwise", tint: .dAccent) {
           Task { await restart(false) }

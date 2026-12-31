@@ -21,17 +21,25 @@ struct SeatsPage: View {
           SkeletonGrid(count: 1, height: 280)
           SkeletonRows(count: 3)
         } else if seats.isEmpty {
-          if !now.isEmpty { picture(nil) }
+          if !now.isEmpty {
+            head
+            picture(nil)
+          }
           EmptyNote(
             "No saved seats", systemImage: "carseat.left.fill",
             message: "Save one in the car, in DiaaTool's Seats tab. It shows up here with its position.")
         } else {
-          picture(shown)
-          list
-          if let shown { compare(shown) }
+          head
+          HealthColumns {
+            VStack(spacing: 14) {
+              picture(shown)
+              list
+            }
+            if let shown { compare(shown) }
+          }
         }
       }
-      .pageColumn(760)
+      .pageColumn(1120)
     }
     .refreshable { await load() }
     .needsWiFi(session)
@@ -45,12 +53,20 @@ struct SeatsPage: View {
     }
   }
 
+  /// Where the seat stands now, and that nothing here moves it.
+  private var head: some View {
+    let here = seats.first(where: \.matches)
+    let title: String = here.map { "At “\($0.name)”" } ?? (now.isEmpty ? "Where it stands is not known" : seats.isEmpty ? "Where the seat stands" : "At none of the saved ones")
+    let note: String = now.isEmpty && here == nil ? "The car tells it only while it is on." : "Seats move only from inside the car, never from here."
+    return PageHead(title, note: note, symbol: "carseat.left.fill", tint: here == nil ? .dAccent : .dSuccess, lit: here != nil || !now.isEmpty)
+  }
+
   private func picture(_ seat: SavedSeat?) -> some View {
     Card {
       HStack {
         CardTitle(title: seat?.name ?? "The seat now", systemImage: "carseat.left.fill")
         Spacer()
-        if seat?.matches == true { ArtTag(text: "Seat is here now", tint: .dSuccess) }
+        if seat?.matches == true { ArtTag(text: "Now", tint: .dSuccess) }
       }
       SeatDrawing(seat: seat?.axes ?? now, ghost: seat == nil || seat?.matches == true ? nil : now, axes: axes)
         .frame(height: 230)
@@ -101,7 +117,7 @@ struct SeatsPage: View {
         if !mine.isEmpty {
           Label(part.name, systemImage: part.symbol).font(.caption.weight(.semibold)).foregroundStyle(Color.dMuted)
             .padding(.top, 2)
-          ForEach(mine) { axis in AxisBar(axis: axis, saved: seat.axes[axis.id] ?? 0, now: now[axis.id]) }
+          ForEach(mine) { axis in AxisBar(axis: axis, saved: seat.axes[axis.id] ?? axis.low, now: now[axis.id]) }
         }
       }
       Button("Rename", systemImage: "pencil") { begin(seat) }.buttonStyle(PillButtonStyle())
@@ -199,15 +215,22 @@ private struct AxisBar: View {
   let axis: SeatAxis
   let saved: Double
   let now: Double?
+  @Environment(\.dynamicTypeSize) private var type
+
+  /// Far enough from the saved value to be seen beside it.
+  private var elsewhere: Bool { now.map { abs(axis.part($0) - axis.part(saved)) > 0.02 } ?? false }
+
   var body: some View {
-    HStack(spacing: 12) {
-      Text(axis.label).font(.subheadline).foregroundStyle(Color.dText).frame(width: 128, alignment: .leading)
-        .lineLimit(1).minimumScaleFactor(0.75)
+    let large = type.isAccessibilitySize
+    let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
+    layout {
+      Text(axis.label).font(.subheadline).foregroundStyle(Color.dText).frame(width: large ? nil : 118, alignment: .leading)
+        .lineLimit(large ? 2 : 1).minimumScaleFactor(0.75)
       GeometryReader { proxy in
         let width: CGFloat = proxy.size.width - 12
         ZStack(alignment: .leading) {
           Capsule().fill(Color.dSurfaceAlt).frame(height: 6)
-          if let now, abs(axis.part(now) - axis.part(saved)) > 0.02 {
+          if let now, elsewhere {
             Circle().strokeBorder(Color.dMuted, style: StrokeStyle(lineWidth: 2, dash: [3, 2])).frame(width: 14, height: 14)
               .offset(x: width * axis.part(now) - 1)
           }
@@ -216,8 +239,15 @@ private struct AxisBar: View {
         .frame(maxHeight: .infinity)
       }
       .frame(height: 18)
-      Text(Words.number(saved)).font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Color.dMuted)
-        .frame(width: 38, alignment: .trailing)
+      HStack(spacing: 4) {
+        if let now, elsewhere {
+          Text(Words.number(now)).fontWeight(.regular).foregroundStyle(Color.dMuted)
+          Image(systemName: "arrow.right").font(.caption2).foregroundStyle(Color.dMuted)
+        }
+        Text(Words.number(saved)).foregroundStyle(Color.dText)
+      }
+      .font(.footnote.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+      .frame(width: large ? nil : 78, alignment: .trailing)
     }
     .environment(\.layoutDirection, .leftToRight)
     .accessibilityElement(children: .ignore)

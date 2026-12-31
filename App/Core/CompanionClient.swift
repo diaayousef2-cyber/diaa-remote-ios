@@ -23,6 +23,8 @@ import Observation
   private(set) var dvrConfigured = false
   private(set) var customFolder = false
   private(set) var loading = false
+  /// Why the car's list did not come.
+  private(set) var listProblem = ""
   private(set) var nextPage = 0
   private(set) var currentPage = 0
   private(set) var textFileNeedsRetry = false
@@ -265,11 +267,12 @@ import Observation
     nextPage = 0
     currentPage = offset
     loading = true
+    if !listProblem.isEmpty { listProblem = "" }
     session.ask("files.list", ["source": dvr ? "dvr" : "captures", "offset": offset]) { [weak self] result in
       guard let self, self.listRequest == request else { return }
       self.loading = false
       switch result {
-      case .failure(let error): self.message = error.message
+      case .failure(let error): self.listProblem = error.message
       case .success(let row):
         let page = row.obj("result")
         if dvr { self.dvrConfigured = page.flag("configured") }

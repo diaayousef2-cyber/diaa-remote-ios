@@ -49,6 +49,8 @@ struct SignalInfo: Codable, Identifiable, Equatable {
   static let maxPoints = 240
 
   private(set) var known = false
+  /// Read just now and with an answer: the car also says when it could not read it.
+  var fresh: Bool { known && (value != nil || text != nil) }
   private(set) var value: Double?
   private(set) var text: String?
   /// Changes only; a flat stretch is two points.

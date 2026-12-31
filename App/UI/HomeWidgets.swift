@@ -135,7 +135,8 @@ private struct WantsData: ViewModifier {
 }
 
 extension View {
-  fileprivate func wants(_ data: HomeData, _ parts: HomeData.Part...) -> some View { modifier(WantsData(data: data, parts: parts)) }
+  /// What this view shows of the car's overview, weather or trips: asked for while it is on screen.
+  func wants(_ data: HomeData, _ parts: HomeData.Part...) -> some View { modifier(WantsData(data: data, parts: parts)) }
 }
 
 /// Why a widget that does something cannot do it now; "" when it can.
