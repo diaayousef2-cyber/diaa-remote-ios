@@ -33,7 +33,7 @@ struct WeatherPage: View {
           SkeletonGrid(count: 4, height: 110)
         }
         if session.can("features") && !report.isEmpty {
-          FeatureRows(section: "weather", title: "Settings")
+          FeatureRows(section: "weather", title: "Settings") { Task { await load() } }
         }
       }
       .pageColumn(860)

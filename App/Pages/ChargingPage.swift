@@ -16,7 +16,7 @@ struct ChargingPage: View {
           ChargeBanner()
           ChargeHero()
           HealthColumns {
-            if plugged { PlugCard().transition(.dArrive) }
+            if plugged && session.online { PlugCard().transition(.dArrive) }
             ScheduleCard().appearStagger(2)
             if charge.history.count > 1 { ChargeChart().transition(.dArrive) }
             ChargeEvents().appearStagger(3)
@@ -148,12 +148,14 @@ private struct ScheduleCard: View {
 
   var body: some View {
     Card("Schedule", systemImage: "calendar.badge.clock") {
-      if case .failed(let why) = state {
+      if !session.online && original.isEmpty {
+        InfoNote(text: "Shown once the car is reached.", symbol: "wifi.slash")
+      } else if case .failed(let why) = state, session.online {
         RetryNote(message: why) { Task { await load() } }
       } else if original.isEmpty {
         SkeletonRows(count: 2, height: 54)
       } else {
-        editor
+        editor.disabled(!session.online)
       }
     }
     .task(id: session.online) { if session.online && original.isEmpty { await load() } }
@@ -396,7 +398,9 @@ private struct ChargeEvents: View {
 
   var body: some View {
     Card("What happened", systemImage: "clock.arrow.circlepath") {
-      if case .failed(let why) = state {
+      if !session.online && rows.isEmpty {
+        InfoNote(text: "Shown once the car is reached.", symbol: "wifi.slash")
+      } else if case .failed(let why) = state, session.online {
         RetryNote(message: why) { Task { await load() } }
       } else if rows.isEmpty && state != .ready {
         SkeletonRows(count: 3, height: 50)

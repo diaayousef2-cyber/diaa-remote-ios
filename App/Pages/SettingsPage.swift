@@ -113,7 +113,6 @@ struct SettingsPage: View {
     let build = info["CFBundleVersion"] as? String ?? "—"
     return Card("About", systemImage: "info.circle") {
       line("Diaa Remote", version + " (" + build + ")")
-      if let car = session.car { line("Car", car.name) }
       if !session.carVersion.isEmpty { line("DiaaTool in the car", session.carVersion) }
     }
   }

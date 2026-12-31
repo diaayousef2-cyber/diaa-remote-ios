@@ -10,7 +10,7 @@ struct FeaturesPage: View {
     ScrollView {
       VStack(spacing: 14) {
         AwayNote(known: !sections.isEmpty, symbol: "slider.horizontal.3", message: "What DiaaTool does on the car, and its settings, appear here as soon as it is reached.")
-        if case .failed(let why) = state { RetryNote(message: why) { Task { await load() } } }
+        if case .failed(let why) = state, session.online { RetryNote(message: why) { Task { await load() } } }
         if sections.isEmpty {
           if session.online && state != .ready { SkeletonGrid(count: 8, height: 118) }
         } else {
@@ -218,6 +218,8 @@ struct FeatureRows: View {
   let section: String
   /// What stands over them on a page of its own subject.
   var title: String?
+  /// A setting was changed: the page may say something else now.
+  var changed: () -> Void = {}
   @Environment(Session.self) private var session
   @State private var rows: [FeatureRow] = []
   @State private var state = LoadState.idle
@@ -285,6 +287,7 @@ struct FeatureRows: View {
         guard let now = FeatureRow(answer.obj("row")), let i = rows.firstIndex(where: { $0.id == now.id }) else { return }
         rows[i] = now
         Haptic.success()
+        changed()
         // One setting can open or close others.
         await load()
       } catch {

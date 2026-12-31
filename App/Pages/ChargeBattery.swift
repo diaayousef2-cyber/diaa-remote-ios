@@ -39,11 +39,12 @@ struct ChargeHero: View {
         }
       }
       LivingBattery(
-        level: charge.soc.map { $0 / 100 }, charging: charge.charging, tint: charge.tint,
+        level: charge.soc.map { $0 / 100 }, charging: charge.charging && session.online, tint: charge.tint,
         limit: $limit, on: charge.enabled, dragging: $dragging
       )
       .disabled(working || !session.online || !charge.known)
-      if charge.charging { ReadyLine(charge: charge).transition(.dArrive) }
+      // Power and time left are of the moment: without the car they are not shown.
+      if charge.charging && session.online { ReadyLine(charge: charge).transition(.dArrive) }
       actions(charge)
     }
     .padding(18)
