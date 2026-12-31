@@ -1,0 +1,243 @@
+home-dark|dark|home||
+controls-dark|dark|controls||
+status-dark|dark|status||drive
+live-dark|dark|live||
+live-viewonly|light|live||viewonly
+live-full|dark|live|full|
+live-full-viewonly|dark|live|full|viewonly
+share-dark|dark|share||
+automations-dark|dark|automations||
+logs-dark|dark|logs||
+settings-dark|dark|settings||
+scenes-dark|dark|scenes||
+garage-dark|dark|garage||
+maintenance-dark|dark|maintenance||
+destination-dark|dark|destination||
+more-dark|dark|more||
+charging-dark|dark|charging||
+trips-dark|dark|trips||
+home-light|light|home||
+controls-light|light|controls||
+status-light|light|status||
+settings-light|light|settings||
+scenes-light|light|scenes||
+garage-light|light|garage||
+more-light|light|more||
+charging-light|light|charging||
+trips-light|light|trips||
+share-light|light|share||
+automations-light|light|automations||
+logs-light|light|logs||
+maintenance-light|light|maintenance||
+destination-light|light|destination||
+home-bottom|dark|home|bottom|
+charging-bottom|dark|charging|bottom|
+trips-bottom|dark|trips|bottom|
+share-bottom|dark|share|bottom|
+automations-bottom|light|automations|bottom|
+logs-bottom|dark|logs|bottom|
+settings-bottom|dark|settings|bottom|
+status-driving|dark|status|scroll:Driving|drive
+status-doors|dark|status|scroll:Doors & windows|
+status-climate|dark|status|scroll:Climate & air|
+status-trip|light|status|scroll:Battery & trip|
+controls-windows|dark|controls|scroll:Windows & doors|
+controls-search|light|controls|search:temp|
+controls-favorites|dark|controls|favorites|
+detail-speed|dark|status|detail:speed|drive
+detail-tyres|light|status|detail:tyres|
+connection|light||connection|
+scene-editor|dark|scenes|editor|
+trip|dark|trips|trip:near|wait4
+trip-light|light|trips|trip:near|wait4
+rule|dark|automations|rule:9|wait4
+rule-face|light|automations|rule:4+down45|wait4
+weather-dark|dark|weather||
+weather-light|light|weather||
+seats-dark|dark|seats||
+seats-light|light|seats||
+seats-other|dark|seats|other+bottom|
+signals-dark|dark|signals||
+signals-light|light|signals||
+signals-follow|dark|signals|follow|wait6
+sounds-dark|dark|sounds||
+sounds-light|light|sounds||
+themes-dark|dark|themes||
+themes-light|light|themes||
+features-dark|dark|features||
+features-light|light|features||
+backup-dark|dark|backup||
+backup-light|light|backup||
+home-middle|light|home|middle|
+home-drive|dark|home||drive
+sounds-bottom|dark|sounds|bottom|
+themes-bottom|dark|themes|bottom|
+weather-bottom|dark|weather|bottom|
+weather-middle|light|weather|middle|
+features-bottom|dark|features|bottom|
+seats-bottom|light|seats|bottom|
+more-bottom|dark|more|bottom|
+charging-middle|light|charging|middle|
+trips-middle|light|trips|middle|
+trip-bottom|dark|trips|trip:near+bottom|wait4
+# Home's widgets: every kind, editing, the gallery, what a widget shows.
+home-edit|light|home|edit|
+home-edit-dark|dark|home|edit|
+home-gallery|dark|home|gallery|wait4
+home-options|light|home|options|wait4
+widgets-a|dark|home|widgets:a+middle|wait3
+widgets-a-top|dark|home|widgets:a|wait3
+widgets-a-end|dark|home|widgets:a+bottom|wait3
+widgets-b|light|home|widgets:b|wait3
+widgets-b-middle|light|home|widgets:b+middle|wait3
+widgets-b-end|light|home|widgets:b+bottom|wait3
+widgets-small-a|light|home|widgets:asmall|wait3
+widgets-small-a-end|light|home|widgets:asmall+bottom|wait3
+widgets-small-b|dark|home|widgets:bsmall|wait3
+widgets-small-b-end|dark|home|widgets:bsmall+bottom|wait3
+# Trips: other periods, the calendar, every day's header, one long trip in its colours.
+trips-list|dark|trips|list|
+trips-list-light|light|trips|list+down20|
+trips-range|light|trips|range|wait3
+trips-year|dark|trips|year|wait3
+trips-week|light|trips|week+down30|wait3
+trips-dates|dark|trips|dates|wait4
+trips-live|dark|trips||drive
+trip-far|light|trips|trip:far+use+at|wait6
+trip-far-map|dark|trips|trip:far+height+at+map|wait6
+trip-far-down|dark|trips|trip:far+down45|wait5
+# The owner's switches off: each page says where they are.
+off-talk|dark|talk||off
+off-sounds|light|sounds||off
+off-live|dark|live||off
+off-destination|light|destination||off
+off-home|dark|home|bottom|off
+# Talk: at rest, the speaker opening, live without hands and listening, a refusal.
+talk-dark|dark|talk||
+talk-light|light|talk||
+talk-opening|dark|talk|talk:hold|slow
+talk-live|dark|talk|talk:live|wait5
+talk-live-light|light|talk|talk:live|wait5
+talk-problem|light|talk|talk:problem|wait3
+# Before anything was ever done with it.
+empty-trips|dark|trips||empty
+empty-automations|light|automations||empty
+empty-logs|dark|logs||empty
+empty-share|light|share||empty
+empty-charging|dark|charging||empty
+empty-weather|light|weather||empty
+empty-seats|dark|seats||empty
+lost-charging|dark|charging||lost
+lost-weather|light|weather||lost
+lost-share|dark|share||lost
+lost-maintenance|light|maintenance||lost
+lost-signals|dark|signals||lost
+lost-features|dark|features||lost
+# A car that wants attention, and one never seen before.
+busy-home|dark|||busy
+busy-status|light|status||busy
+busy-safety|dark|status|scroll:Lights & safety|busy
+busy-climate|light|status|scroll:Climate & air|busy
+new|dark|||new
+pair|light||pair:fingerprint|new wait4
+pair-code|dark||pair:code|new wait4
+ble-home|dark|||ble
+ble-garage|dark|garage||ble
+ble-more|light|more||ble
+ble-share|dark|share||ble
+# A car that could read nothing: a dash everywhere, no number and no "off" or "closed".
+unread-home|dark|home||unread
+unread-status|light|status||unread
+unread-status-middle|dark|status|middle|unread
+unread-status-bottom|light|status|bottom|unread
+unread-controls|dark|controls||unread
+unread-controls-bottom|light|controls|bottom|unread
+# The owner edits the panels on the car while they are looked at here: before, and after by itself.
+controls-edit-1|dark|controls||edit wait3
+controls-edit-2|=|||wait5
+status-edit-1|dark|status||edit wait3
+status-edit-2|=|||wait5
+status-edit-3|=||down:12|wait1
+# The largest usual text.
+big-home|light|home||big
+big-home-middle|dark|home|middle|big
+big-controls|dark|controls||big
+big-status|light|status||big
+big-more|light|more||big
+big-charging|dark|charging||big
+big-settings|light|settings||big
+big-features|dark|features||big
+big-logs|light|logs||big
+big-trips|light|trips||big
+big-talk|dark|talk||big
+big-automations|light|automations||big
+big-seats|dark|seats|bottom|big
+big-signals|light|signals|follow|big wait6
+big-sounds|dark|sounds||big
+big-share|light|share||big
+big-themes|dark|themes||big
+big-maintenance|light|maintenance||big
+# Diagnostics: every page, the answer in each of its forms, and what Bluetooth shows of it.
+health-dark|dark|health||
+health-light|light|health||
+health-bottom|dark|health|bottom|
+health-fine|light|health||fine
+health-unread|dark|health||unread
+health-asleep|light|health||asleep
+health-reading|dark|health||reading
+health-faults|light|health|health:faults|
+health-faults-dark|dark|health|health:faults|
+health-faults-bottom|dark|health|health:faults+bottom|
+health-faults-story|dark|health|health:faults+story+middle|
+health-faults-story-light|light|health|health:faults+down45|
+health-faults-gone|light|health|health:faults+gone+bottom|
+health-faults-fine|dark|health|health:faults|fine
+health-faults-code|light|health|health:faults+code|wait3
+health-faults-code-dark|dark|health|health:faults+raw|wait3
+health-faults-past|dark|health|health:faults+past|wait3
+health-faults-moment|light|health|health:faults+code+read+bottom|wait3
+health-unit|dark|health|health:units+unit|wait4
+health-units|dark|health|health:units|
+health-units-bottom|light|health|health:units+bottom|
+health-battery|dark|health|health:battery|
+health-battery-light|light|health|health:battery|
+health-battery-bars|light|health|health:battery+bars+down22|
+health-battery-controller|light|health|health:battery+down70|
+health-battery-strength|dark|health|health:battery+down55|
+health-battery-strength-light|light|health|health:battery+down55|
+health-battery-bottom|dark|health|health:battery+bottom|
+health-battery-unread|light|health|health:battery|unread
+health-battery-quiet|dark|health|health:battery|quiet
+health-tyres|light|health|health:tyres|
+health-tyres-dark|dark|health|health:tyres|
+health-engine|dark|health|health:engine+follow|wait5
+health-engine-light|light|health|health:engine|
+health-engine-motor|dark|health|health:engine+down45|wait4
+flow-electric|dark|health|health:engine|electric wait4
+flow-braking|light|health|health:engine|braking wait4
+flow-direct|dark|health|health:engine|direct wait4
+flow-standing|light|health|health:engine|standing wait4
+flow-plugged|dark|health|health:engine|plugged wait4
+health-engine-leak|light|health|health:engine+down45|leak wait4
+health-engine-middle|light|health|health:engine+middle|
+health-engine-bottom|dark|health|health:engine+bottom|
+health-engine-unread|dark|health|health:engine|unread
+health-service|light|health|health:service|
+health-consumption|dark|health|health:consumption|
+health-consumption-light|light|health|health:consumption|
+health-headunit|light|health|health:headUnit|
+health-headunit-bottom|dark|health|health:headUnit+bottom|
+ble-health|dark|health||ble
+ble-health-bottom|light|health|bottom|ble
+ble-health-unread|light|health||ble unread
+ble-faults|light|health|health:faults|ble
+ble-faults-bottom|dark|health|health:faults+bottom|ble
+ble-code|dark|health|health:faults+code|ble wait3
+big-health|light|health||big
+big-faults|dark|health|health:faults|big
+big-story|light|health|health:faults+middle|big
+big-code|light|health|health:faults+code|big wait3
+big-battery|dark|health|health:battery|big
+big-tyres|light|health|health:tyres|big
+big-engine|dark|health|health:engine|big
+big-motor|light|health|health:engine+down45|big
