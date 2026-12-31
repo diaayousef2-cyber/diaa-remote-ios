@@ -1,0 +1,20 @@
+# UI tests of the installed app, a project of their own: the app's project knows nothing of them (scripts/bench-step.sh).
+name: DiaaRemoteUI
+options:
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  DiaaRemoteUI:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [{path: ., includes: ["*.swift"]}]
+    settings:
+      SWIFT_VERSION: "5.0"
+      TARGETED_DEVICE_FAMILY: "1,2"
+      PRODUCT_BUNDLE_IDENTIFIER: com.diaa.tool.remote.uitests
+      GENERATE_INFOPLIST_FILE: YES
+      CODE_SIGN_IDENTITY: "-"
+schemes:
+  DiaaRemoteUI:
+    build: {targets: {DiaaRemoteUI: [test]}}
+    test: {targets: [DiaaRemoteUI]}

@@ -1,0 +1,6 @@
+build/
+Generated/
+*.xcuserstate
+xcuserdata/
+*.xcworkspace/
+.DS_Store
