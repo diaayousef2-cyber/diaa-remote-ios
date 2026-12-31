@@ -55,11 +55,92 @@ extension View {
   }
 }
 
+/// A page's answer, first on it: a badge that lights up, one to four words, one line that explains them, and
+/// the page's one control. What it is about may follow below.
+struct PageHead<End: View, Below: View>: View {
+  let title: String
+  var note = ""
+  let symbol: String
+  var tint: Color = .dAccent
+  /// Lit while what the page is about is on; grey while it is off or not known.
+  var lit = true
+  /// Something is going on now.
+  var live = false
+  private let end: End
+  private let below: Below
+  @Environment(\.dynamicTypeSize) private var type
+
+  init(
+    _ title: String, note: String = "", symbol: String, tint: Color = .dAccent, lit: Bool = true, live: Bool = false,
+    @ViewBuilder end: () -> End = { EmptyView() }, @ViewBuilder below: () -> Below = { EmptyView() }
+  ) {
+    self.title = title
+    self.note = note
+    self.symbol = symbol
+    self.tint = tint
+    self.lit = lit
+    self.live = live
+    self.end = end()
+    self.below = below()
+  }
+
+  var body: some View {
+    let large: Bool = type.isAccessibilitySize
+    let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 14))
+    VStack(alignment: .leading, spacing: 14) {
+      layout {
+        IconBadge(symbol: symbol, tint: lit ? tint : .dMuted, size: 56).symbolEffect(.bounce, value: symbol)
+        VStack(alignment: .leading, spacing: 3) {
+          HStack(spacing: 8) {
+            if live { StatusDot(color: tint, pulsing: true) }
+            Text(title).font(.title2.weight(.bold)).foregroundStyle(Color.dText).contentTransition(.numericText())
+              .fixedSize(horizontal: false, vertical: true)
+              .accessibilityAddTraits(.isHeader)
+          }
+          if !note.isEmpty {
+            Text(note).font(.subheadline).foregroundStyle(Color.dMuted).contentTransition(.opacity)
+              .fixedSize(horizontal: false, vertical: true)
+          }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        end
+      }
+      below
+    }
+    .padding(16)
+    .cardSurface(tint: lit ? tint : nil)
+    .animation(.dSmooth, value: title)
+    .animation(.dSmooth, value: note)
+    .animation(.dSmooth, value: lit)
+  }
+}
+
+/// Without the car: that what is shown is old, or, when nothing is known yet, where it will come from.
+struct AwayNote: View {
+  /// Whether the page has something to show.
+  let known: Bool
+  let symbol: String
+  let message: String
+  @Environment(Session.self) private var session
+
+  var body: some View {
+    if !session.online {
+      if known {
+        Banner(text: "Not connected. These are the last known values.", symbol: "wifi.slash", tint: .dMuted).transition(.dArrive)
+      } else {
+        EmptyNote(session.connection.busy ? "Looking for the car" : "Not connected", systemImage: symbol, message: message)
+      }
+    }
+  }
+}
+
 struct RetryNote: View {
   let message: String
   let retry: () -> Void
+  @Environment(\.dynamicTypeSize) private var type
   var body: some View {
-    HStack(spacing: 12) {
+    let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 12))
+    layout {
       Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.dWarning)
         .accessibilityHidden(true)
       Text(message).font(.subheadline).foregroundStyle(Color.dText)

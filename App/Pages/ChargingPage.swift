@@ -10,18 +10,25 @@ struct ChargingPage: View {
     let charge = session.charge
     let plugged = charge.known && (charge.plugged || charge.plug == 5)
     ScrollView {
-      LazyVStack(spacing: 14) {
-        ChargeBanner()
-        ChargeHero()
-        if plugged { PlugCard().transition(.dArrive) }
-        ScheduleCard().appearStagger(2)
-        if charge.history.count > 1 { ChargeChart().transition(.dArrive) }
-        ChargeEvents().appearStagger(3)
-        NoticeCard().appearStagger(4)
+      VStack(spacing: 14) {
+        AwayNote(known: charge.known, symbol: "bolt.batteryblock.fill", message: "The battery, its limit and its schedule appear here as soon as the car is reached.")
+        if charge.known || session.online {
+          ChargeBanner()
+          ChargeHero()
+          HealthColumns {
+            if plugged { PlugCard().transition(.dArrive) }
+            ScheduleCard().appearStagger(2)
+            if charge.history.count > 1 { ChargeChart().transition(.dArrive) }
+            ChargeEvents().appearStagger(3)
+            NoticeCard().appearStagger(4)
+          }
+        }
       }
-      .pageColumn(760)
+      .pageColumn(1120)
+      .animation(.dSmooth, value: session.online)
       .animation(.dSmooth, value: charge.history.count > 1)
       .animation(.dSmooth, value: plugged)
+      .animation(.dSmooth, value: "\(charge.state ?? 0) \(charge.paused) \(charge.latched)")
     }
     .pageBackground()
     .navigationTitle("Charging")
@@ -50,11 +57,7 @@ private struct ChargeBanner: View {
   }
 
   var body: some View {
-    let note = note
-    VStack(spacing: 0) {
-      if let note { note.transition(.dArrive) }
-    }
-    .animation(.dSmooth, value: note?.text)
+    if let note { note.transition(.dArrive) }
   }
 }
 
@@ -78,6 +81,7 @@ private struct ChargeChart: View {
     let samples = samples
     let low = max(0, (samples.map(\.level).min() ?? 0) - 4)
     let high = min(100, (samples.map(\.level).max() ?? 100) + 4)
+    let began = samples.first?.date ?? Date(), ended = samples.last?.date ?? began
     let near = selected.flatMap { at in
       samples.min { abs($0.date.timeIntervalSince(at)) < abs($1.date.timeIntervalSince(at)) }
     }
@@ -113,6 +117,14 @@ private struct ChargeChart: View {
         }
       }
       .chartYScale(domain: low...max(high, low + 1))
+      // A quarter of an hour at least: seconds would only look like a jump.
+      .chartXScale(domain: began...max(ended, began.addingTimeInterval(900)))
+      .chartXAxis {
+        AxisMarks(values: .automatic(desiredCount: 4)) { _ in
+          AxisGridLine().foregroundStyle(Color.dBorder.opacity(0.4))
+          AxisValueLabel(format: .dateTime.hour().minute())
+        }
+      }
       .chartXSelection(value: $selected)
       .frame(height: 160)
       .accessibilityLabel("Battery level since the app opened")

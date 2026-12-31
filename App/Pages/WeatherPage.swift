@@ -12,29 +12,33 @@ struct WeatherPage: View {
   var body: some View {
     ScrollView {
       LazyVStack(spacing: 14) {
-        if case .failed(let why) = state { RetryNote(message: why) { Task { await load() } } }
+        AwayNote(known: report.has("now"), symbol: "cloud.sun.fill", message: "The car's own forecast appears here as soon as it is reached.")
+        if case .failed(let why) = state, session.online { RetryNote(message: why) { Task { await load() } } }
         if !report.str("error").isEmpty {
           Banner(text: report.str("error"), symbol: "exclamationmark.icloud.fill", tint: .dWarning)
         }
         if report.has("now") {
           content
+        } else if !session.online {
         } else if state == .ready {
-          PictureNote(
-            text: report.flag("enabled") ? "No forecast yet" : "The weather is switched off in the car",
-            symbol: "cloud.sun.fill")
-          if report.flag("enabled") { refresh.buttonStyle(PillButtonStyle(prominent: true)) }
+          if report.flag("enabled") {
+            EmptyNote(
+              "No forecast yet", systemImage: "cloud.sun.fill", message: "The car asks for it by itself while it is on and has internet.",
+              actionTitle: report.flag("busy") || asked ? nil : "Update now", action: { Task { await update() } })
+          } else {
+            PageHead("Switched off", note: "The car asks for no forecast. Switch the weather on below.", symbol: "cloud.sun.fill", lit: false)
+          }
         } else if state != .failed(problem) {
           SkeletonGrid(count: 1, height: 240)
           SkeletonGrid(count: 4, height: 110)
         }
         if session.can("features") && !report.isEmpty {
-          CardTitle(title: "Settings", systemImage: "slider.horizontal.3")
-            .frame(maxWidth: .infinity, alignment: .leading)
-          FeatureRows(section: "weather")
+          FeatureRows(section: "weather", title: "Settings")
         }
       }
       .pageColumn(860)
       .animation(.dSmooth, value: report.int("updatedAt"))
+      .animation(.dSmooth, value: session.online)
     }
     .refreshable { await load() }
     .pageBackground()

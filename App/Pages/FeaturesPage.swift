@@ -9,10 +9,12 @@ struct FeaturesPage: View {
   var body: some View {
     ScrollView {
       VStack(spacing: 14) {
+        AwayNote(known: !sections.isEmpty, symbol: "slider.horizontal.3", message: "What DiaaTool does on the car, and its settings, appear here as soon as it is reached.")
         if case .failed(let why) = state { RetryNote(message: why) { Task { await load() } } }
         if sections.isEmpty {
-          if state != .ready { SkeletonGrid(count: 8, height: 118) }
+          if session.online && state != .ready { SkeletonGrid(count: 8, height: 118) }
         } else {
+          head
           Tiles {
             ForEach(Array(sections.enumerated()), id: \.element.id) { i, section in
               NavigationLink {
@@ -26,7 +28,8 @@ struct FeaturesPage: View {
           }
         }
       }
-      .pageColumn()
+      .pageColumn(1120)
+      .animation(.dSmooth, value: session.online)
     }
     .refreshable { await load() }
     .pageBackground()
@@ -34,12 +37,17 @@ struct FeaturesPage: View {
     .task(id: session.online) { await load() }
   }
 
+  private var head: some View {
+    let switched: [FeatureSection] = sections.filter { $0.on != nil }
+    let on: Int = switched.filter { $0.on == true }.count
+    return PageHead(
+      on == switched.count ? "All \(on) on" : "\(on) of \(switched.count) on", note: "What DiaaTool does on the car. A change works there at once.",
+      symbol: "switch.2", lit: on > 0)
+  }
+
   private func load() async {
     if sections.isEmpty, let known = PageCache.get("features", session) { take(known) }
-    guard session.online else {
-      if sections.isEmpty { state = .failed("Not connected to the car") }
-      return
-    }
+    guard session.online else { return }
     state = .loading
     do {
       let answer = try await session.request("features.list")
@@ -60,11 +68,30 @@ struct FeatureSection: Identifiable, Equatable {
   let id: String
   let title: String
   let on: Bool?
+  let count: Int
 
   init(_ row: Row) {
     id = row.str("section")
     title = row.str("title")
     on = row.has("on") ? row.flag("on") : nil
+    count = row.int("count")
+  }
+
+  /// What it does, in a few words; empty for a section this app does not know yet.
+  static func about(_ id: String) -> String {
+    switch id {
+    case "panels": return "The gestures that open them"
+    case "split": return "Two apps side by side"
+    case "blindspot": return "The side cameras while indicating"
+    case "themes": return "Moving pictures behind everything"
+    case "sounds": return "What people around the car hear"
+    case "weather": return "The forecast on the car's screen"
+    case "wifi": return "Finds its Wi-Fi again by itself"
+    case "faceid": return "Sees who sits at the wheel"
+    case "sleep": return "What goes on while it sleeps"
+    case "links": return "How they reach the car"
+    default: return ""
+    }
   }
 
   static func symbol(_ id: String) -> String {
@@ -98,19 +125,25 @@ struct FeatureSection: Identifiable, Equatable {
 private struct FeatureTile: View {
   let section: FeatureSection
   var body: some View {
-    let tint = FeatureSection.tint(section.id)
+    let off: Bool = section.on == false
+    let tint: Color = off ? .dMuted : FeatureSection.tint(section.id)
+    let about: String = FeatureSection.about(section.id)
     VStack(alignment: .leading, spacing: 12) {
       HStack(alignment: .top) {
         IconBadge(symbol: FeatureSection.symbol(section.id), tint: tint)
         Spacer(minLength: 0)
         if let on = section.on { ArtTag(text: on ? "On" : "Off", tint: on ? .dSuccess : .dMuted) }
       }
-      Text(section.title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.dText)
-        .multilineTextAlignment(.leading)
+      VStack(alignment: .leading, spacing: 3) {
+        Text(section.title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.dText)
+        Text(about.isEmpty ? Health.count(section.count, "setting", "settings") : about).font(.caption).foregroundStyle(Color.dMuted)
+      }
+      .multilineTextAlignment(.leading)
+      .fixedSize(horizontal: false, vertical: true)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .padding(14)
-    .cardSurface(tint: section.on == false ? nil : tint)
+    .cardSurface(tint: off ? nil : tint)
     .accessibilityElement(children: .combine)
   }
 }
@@ -169,24 +202,22 @@ private struct FeatureSectionPage: View {
   var body: some View {
     ScrollView {
       VStack(spacing: 14) {
-        HStack(spacing: 14) {
-          IconBadge(symbol: FeatureSection.symbol(section), tint: FeatureSection.tint(section), size: 60)
-          Text(title).font(.title2.weight(.bold)).foregroundStyle(Color.dText)
-          Spacer(minLength: 0)
-        }
+        PageHead(title, note: FeatureSection.about(section), symbol: FeatureSection.symbol(section), tint: FeatureSection.tint(section))
         FeatureRows(section: section)
       }
       .pageColumn(640)
     }
     .pageBackground()
-    .navigationTitle(title)
+    .navigationTitle("Settings")
     .navigationBarTitleDisplayMode(.inline)
   }
 }
 
-/// The settings of one section, each changed at once; also inside the pages they belong to.
+/// The settings of one section in one card, each changed at once; also inside the pages they belong to.
 struct FeatureRows: View {
   let section: String
+  /// What stands over them on a page of its own subject.
+  var title: String?
   @Environment(Session.self) private var session
   @State private var rows: [FeatureRow] = []
   @State private var state = LoadState.idle
@@ -194,17 +225,23 @@ struct FeatureRows: View {
   @State private var question: Question?
 
   var body: some View {
-    VStack(spacing: 10) {
+    VStack(spacing: 14) {
       if case .failed(let why) = state { RetryNote(message: why) { Task { await load() } } }
       if rows.isEmpty {
-        if state != .ready { SkeletonRows(count: 4) }
+        if session.online && state != .ready { SkeletonRows(count: 3) }
       } else {
-        ForEach(rows) { row in
-          FeatureEditor(row: row, busy: working.contains(row.id)) { value in change(row, value) }
-            .transition(.dArrive)
+        Card(title, systemImage: "slider.horizontal.3") {
+          VStack(spacing: 0) {
+            ForEach(rows) { row in
+              if row.id != rows.first?.id { Divider().overlay(Color.dBorder.opacity(0.4)) }
+              FeatureEditor(row: row, busy: working.contains(row.id)) { value in change(row, value) }
+                .transition(.opacity)
+            }
+          }
         }
       }
     }
+    .disabled(!session.online)
     .animation(.dSmooth, value: rows)
     .asks($question)
     .task(id: session.online) { await load() }
@@ -276,9 +313,8 @@ private struct FeatureEditor: View {
         FactChip(text: "Can end this connection", symbol: "wifi.exclamationmark", tint: .dWarning)
       }
     }
-    .padding(14)
+    .padding(.vertical, 12)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .cardSurface()
     .shimmer(busy)
     .disabled(busy || !row.blocked.isEmpty)
     .opacity(row.blocked.isEmpty ? 1 : 0.65)

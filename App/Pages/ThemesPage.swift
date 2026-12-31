@@ -46,9 +46,7 @@ struct ThemesPage: View {
             }
           }
           .animation(.dSmooth, value: category)
-          CardTitle(title: "Speed, frame rate and dimming", systemImage: "slider.horizontal.3")
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
-          FeatureRows(section: "themes")
+          FeatureRows(section: "themes", title: "Speed, frame rate and dimming")
         }
       }
       .pageColumn(960)

@@ -33,6 +33,7 @@ struct LogsPage: View {
         case .session: own
         case .activity, .system:
           if !items.isEmpty {
+            if part == .activity { head(items) }
             LevelTiles(items: items, level: $level)
             if let bins { LogHistogram(bins: bins, level: level, bin: $bin) }
           }
@@ -122,7 +123,15 @@ struct LogsPage: View {
     }
     if found.isEmpty && !more {
       if state == .ready {
-        PictureNote(text: "Nothing to show", symbol: "checkmark.seal.fill")
+        if narrowed {
+          EmptyNote("Nothing matches", systemImage: "line.3.horizontal.decrease.circle", message: "No line fits the search and the choices above.", actionTitle: "Show all") {
+            widen()
+          }
+        } else {
+          EmptyNote(
+            part == .activity ? "The log is empty" : "Nothing went wrong", systemImage: "checkmark.seal.fill",
+            message: part == .activity ? "What DiaaTool does on the car is written down here: automations, charging, links, faults." : "Android has no warnings or errors to show.")
+        }
       } else if state == .loading {
         SkeletonRows(count: 8, height: 64)
       }
@@ -138,6 +147,36 @@ struct LogsPage: View {
     if more {
       MoreRows(state: model.moreState) { Task { await model.moreActivity(session) } }.id(model.next)
     }
+  }
+
+  private var narrowed: Bool { level != nil || bin != nil || !search.isEmpty }
+
+  private func widen() {
+    withAnimation(.dSmooth) {
+      level = nil
+      bin = nil
+      search = ""
+    }
+  }
+
+  /// Whether something went wrong today; a plus while older lines of today are not loaded yet.
+  private func head(_ items: [LogItem]) -> some View {
+    let today: [LogItem] = items.filter { $0.date.map(Calendar.current.isDateInToday) ?? false }
+    let wrong: [LogItem] = today.filter { $0.level == .error }
+    let all: Bool = model.next == 0 || today.count < items.count
+    let title: String = wrong.isEmpty ? (all ? "No errors today" : "No errors so far") : "\(wrong.count)" + (all ? "" : "+") + (wrong.count == 1 && all ? " error today" : " errors today")
+    return Button {
+      guard !wrong.isEmpty else { return }
+      Haptic.select()
+      withAnimation(.dSnappy) { level = level == .error ? nil : .error }
+    } label: {
+      PageHead(
+        title, note: wrong.first.map { "Last: " + $0.text } ?? (today.isEmpty ? "Nothing was written down today." : Health.count(today.count, "line", "lines") + (all ? "" : " or more") + " today"),
+        symbol: wrong.isEmpty ? "checkmark.seal.fill" : "exclamationmark.triangle.fill", tint: wrong.isEmpty ? .dSuccess : .dDanger)
+    }
+    .buttonStyle(PressableStyle(haptic: false, scale: 0.98))
+    .disabled(wrong.isEmpty)
+    .accessibilityHint(wrong.isEmpty ? "" : "Shows only the errors")
   }
 
   /// Said once at the first line of each hour.
@@ -158,15 +197,30 @@ struct LogsPage: View {
   @ViewBuilder private var own: some View {
     let lines = session.log.filter { search.isEmpty || $0.localizedCaseInsensitiveContains(search) }
     SearchField(prompt: "Search", text: $search)
-    if lines.isEmpty { PictureNote(text: "Nothing yet", symbol: "iphone.radiowaves.left.and.right") }
-    ForEach(lines.indices.reversed(), id: \.self) { i in
-      HStack(alignment: .top, spacing: 10) {
-        IconBadge(symbol: "iphone", tint: .dAccent, size: 28)
-        Text(lines[i]).font(.caption.monospaced()).foregroundStyle(Color.dText).textSelection(.enabled)
-          .frame(maxWidth: .infinity, alignment: .leading)
-      }
-      .padding(10).cardSurface(radius: 14)
+    if lines.isEmpty {
+      EmptyNote(
+        search.isEmpty ? "Nothing yet" : "Nothing matches", systemImage: "iphone.radiowaves.left.and.right",
+        message: search.isEmpty ? "What this app tries to reach the car appears here." : "No line has these words.")
     }
+    ForEach(lines.indices.reversed(), id: \.self) { i in
+      OwnLine(line: lines[i])
+    }
+  }
+}
+
+/// One line of this app: when, then what.
+private struct OwnLine: View {
+  let line: String
+
+  var body: some View {
+    let parts: [String] = line.components(separatedBy: "  ")
+    HStack(alignment: .firstTextBaseline, spacing: 12) {
+      Text(parts[0]).font(.caption2).monospacedDigit().foregroundStyle(Color.dMuted).fixedSize()
+      Text(parts.dropFirst().joined(separator: "  ")).font(.footnote).foregroundStyle(Color.dText).textSelection(.enabled)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .padding(.horizontal, 12).padding(.vertical, 9).cardSurface(radius: 12)
+    .accessibilityElement(children: .combine)
   }
 }
 

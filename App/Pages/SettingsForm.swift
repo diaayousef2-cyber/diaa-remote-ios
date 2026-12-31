@@ -34,7 +34,8 @@ struct SettingsForm: View {
   @State private var numbers = [String: String]()
   @State private var state = LoadState.idle
   @State private var saving = false
-  @State private var changes = 0
+  /// The keys that differ from the car's.
+  @State private var changed = Set<String>()
   @State private var wrong = ""
   @State private var shakes = 0
 
@@ -44,13 +45,14 @@ struct SettingsForm: View {
       if original.isEmpty {
         if state == .loading || state == .idle { SkeletonRows(count: 4) }
       } else {
-        ForEach(Array(sections.enumerated()), id: \.element.id) { i, section in
-          card(section).appearStagger(i)
+        HealthColumns {
+          ForEach(Array(sections.enumerated()), id: \.element.id) { i, section in
+            card(section).appearStagger(i)
+          }
         }
-        if changes > 0 { saveBar.transition(.move(edge: .bottom).combined(with: .opacity)) }
       }
     }
-    .animation(.dSmooth, value: changes > 0)
+    .animation(.dSmooth, value: changed)
     .disabled(saving)
     .task { if original.isEmpty { await load() } }
   }
@@ -68,17 +70,25 @@ struct SettingsForm: View {
 
   private func card(_ section: SettingSection) -> some View {
     Card(section.title, systemImage: section.symbol) {
-      ForEach(section.fields.filter(known)) { field in
-        VStack(alignment: .leading, spacing: 4) {
-          row(field)
-          if !field.note.isEmpty {
-            Text(field.note).font(.caption).foregroundStyle(Color.dMuted)
+      let shown: [SettingField] = section.fields.filter(known)
+      VStack(spacing: 0) {
+        ForEach(shown) { field in
+          if field.id != shown.first?.id { Divider().overlay(Color.dBorder.opacity(0.4)) }
+          VStack(alignment: .leading, spacing: 4) {
+            row(field).font(.subheadline).foregroundStyle(Color.dText)
+            if !field.note.isEmpty {
+              Text(field.note).font(.caption).foregroundStyle(Color.dMuted)
+            }
+            if wrong == field.key {
+              Label("Check this value", systemImage: "exclamationmark.triangle.fill").font(.caption.weight(.semibold)).foregroundStyle(Color.dDanger)
+            }
           }
-          if wrong == field.key {
-            Text("Check this value").font(.caption.weight(.semibold)).foregroundStyle(Color.dDanger)
-          }
+          .padding(.vertical, 9)
+          .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
         }
       }
+      // Where the change was made, not at the end of the page.
+      if shown.contains(where: { changed.contains($0.key) }) { saveBar.transition(.dArrive) }
     }
   }
 
@@ -147,11 +157,17 @@ struct SettingsForm: View {
     count()
   }
 
-  private func count() { changes = (try? changed().count) ?? 1 }
+  /// A number that cannot be read counts too: saving it says so.
+  private func count() {
+    changed = Set(sections.flatMap(\.fields).filter { field in
+      guard let one = try? difference([field]) else { return true }
+      return !one.isEmpty
+    }.map(\.key))
+  }
 
-  private func changed() throws -> Row {
+  private func difference(_ fields: [SettingField]) throws -> Row {
     var result = Row()
-    for field in sections.flatMap(\.fields) {
+    for field in fields {
       let key = field.key
       let old: Any = original[key] ?? NSNull()
       switch field.kind {
@@ -187,7 +203,7 @@ struct SettingsForm: View {
       original = row
       fields = row
       numbers = row.mapValues { Self.plain($0) }
-      changes = 0
+      changed = []
       wrong = ""
     }
   }
@@ -198,7 +214,7 @@ struct SettingsForm: View {
     do {
       let answer = try await session.request(get)
       PageCache.put(get, answer, session)
-      if changes == 0 { take(answer) }
+      if changed.isEmpty { take(answer) }
       state = .ready
     } catch {
       state = .failed(error.localizedDescription)
@@ -208,7 +224,7 @@ struct SettingsForm: View {
   private func save() async {
     let body: Row
     do {
-      body = try changed()
+      body = try difference(sections.flatMap(\.fields))
     } catch {
       wrong = (error as? InvalidField)?.key ?? ""
       shakes += 1

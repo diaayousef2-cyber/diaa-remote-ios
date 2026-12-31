@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SettingsPage: View {
   @Environment(Session.self) private var session
+  @Environment(Router.self) private var router
   @AppStorage(Pref.theme) private var theme = 0
   @AppStorage(Pref.automatic) private var automatic = true
   @AppStorage(Pref.avc) private var avc = false
@@ -14,57 +15,60 @@ struct SettingsPage: View {
   var body: some View {
     ScrollView {
       VStack(spacing: 14) {
-        Card("Appearance", systemImage: "circle.lefthalf.filled") {
-          HStack(spacing: 12) {
-            ThemeChoice(title: "System", value: 0, theme: $theme)
-            ThemeChoice(title: "Light", value: 1, theme: $theme)
-            ThemeChoice(title: "Dark", value: 2, theme: $theme)
-          }
-          option("Haptics", "Small taps while you use controls", "hand.tap", $haptics)
-        }
-        .appearStagger(0)
-        Card("Connection", systemImage: "antenna.radiowaves.left.and.right") {
-          option("Connect at launch", "To the car used last, over Wi-Fi or Bluetooth", "bolt.horizontal", $automatic)
-          Divider()
-          NavigationLink {
-            ConnectionLogPage()
-          } label: {
-            HStack {
-              SettingLabel(title: "Connection log", note: "What this app tried and why", symbol: "list.bullet.rectangle")
-              Spacer()
-              Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Color.dBorder)
-            }
-            .contentShape(Rectangle())
-          }
-          .buttonStyle(PressableStyle())
-        }
-        .appearStagger(1)
-        Card("Places", systemImage: "mappin.and.ellipse") {
-          option("Send copied places by itself", "A map link or coordinates on the clipboard open on the car when you open this app", "doc.on.clipboard", $clipPlaces)
-          if clipPlaces {
-            Divider()
+        head
+        HealthColumns {
+          Card("Appearance", systemImage: "circle.lefthalf.filled") {
             HStack(spacing: 12) {
-              InfoNote(text: "iOS asks before this app reads what another one copied. To be asked no more, choose Paste from Other Apps, Allow, in this app's page of the system's Settings.", symbol: "hand.raised")
-              Button("Open") { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } }
-                .buttonStyle(PillButtonStyle())
+              ThemeChoice(title: "System", value: 0, theme: $theme)
+              ThemeChoice(title: "Light", value: 1, theme: $theme)
+              ThemeChoice(title: "Dark", value: 2, theme: $theme)
             }
+            option("Haptics", "Small taps while you use controls", "hand.tap", $haptics)
           }
-        }
-        .appearStagger(2)
-        // The picture is a thing of Wi-Fi.
-        if session.kind != .bluetooth {
-          Card("Live picture", systemImage: "play.rectangle") {
-            option("Keep the phone awake", "While a picture from the car plays", "sun.max", $keepAwake)
-            option("Mouse shortcuts", "Right click goes back, middle click goes home", "computermouse", $mouse)
-            option("Always use H.264", "Needs more data. Only if the picture has faults", "film", $avc)
+          .appearStagger(0)
+          Card("Connection", systemImage: "antenna.radiowaves.left.and.right") {
+            option("Connect at launch", "To the car used last, over Wi-Fi or Bluetooth", "bolt.horizontal", $automatic)
+            Divider()
+            NavigationLink {
+              ConnectionLogPage()
+            } label: {
+              HStack {
+                SettingLabel(title: "Connection log", note: "What this app tried and why", symbol: "list.bullet.rectangle")
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Color.dBorder)
+              }
+              .contentShape(Rectangle())
+            }
+            .buttonStyle(PressableStyle())
+          }
+          .appearStagger(1)
+          Card("Places", systemImage: "mappin.and.ellipse") {
+            option("Send copied places by itself", "A map link or coordinates on the clipboard open on the car when you open this app", "doc.on.clipboard", $clipPlaces)
+            if clipPlaces {
+              Divider()
+              HStack(spacing: 12) {
+                InfoNote(text: "iOS asks before this app reads what another one copied. To be asked no more, choose Paste from Other Apps, Allow, in this app's page of the system's Settings.", symbol: "hand.raised")
+                Button("Open") { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } }
+                  .buttonStyle(PillButtonStyle())
+              }
+            }
           }
           .appearStagger(2)
+          // The picture is a thing of Wi-Fi.
+          if session.kind != .bluetooth {
+            Card("Live picture", systemImage: "play.rectangle") {
+              option("Keep the phone awake", "While a picture from the car plays", "sun.max", $keepAwake)
+              option("Mouse shortcuts", "Right click goes back, middle click goes home", "computermouse", $mouse)
+              option("Always use H.264", "Needs more data. Only if the picture has faults", "film", $avc)
+            }
+            .appearStagger(2)
+          }
+          Card("Notices", systemImage: "bell") { NoticeToggle() }.appearStagger(3)
+          storage.appearStagger(4)
+          about.appearStagger(5)
         }
-        Card("Notices", systemImage: "bell") { NoticeToggle() }.appearStagger(3)
-        storage.appearStagger(4)
-        about.appearStagger(5)
       }
-      .pageColumn(640)
+      .pageColumn(1120)
     }
     .pageBackground()
     .navigationTitle("Settings")
@@ -74,6 +78,17 @@ struct SettingsPage: View {
 
   private func option(_ title: String, _ note: String, _ symbol: String, _ on: Binding<Bool>) -> some View {
     Toggle(isOn: on) { SettingLabel(title: title, note: note, symbol: symbol) }.tint(Color.dAccent)
+  }
+
+  /// The car this app is with, and the way to another link or car.
+  private var head: some View {
+    let connection = session.connection
+    return PageHead(
+      session.car?.name ?? "No car yet", note: connection.words, symbol: connection.symbol, tint: connection.tint, lit: session.online,
+      live: connection.busy
+    ) {
+      Button("Change") { router.connection = true }.buttonStyle(PillButtonStyle())
+    }
   }
 
   private var storage: some View {

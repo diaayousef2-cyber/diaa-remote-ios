@@ -37,9 +37,7 @@ struct SoundsPage: View {
         } else {
           moments
           ForEach(groups) { group in library(group) }
-          CardTitle(title: "Volume, quiet hours, voice and key alarm", systemImage: "slider.horizontal.3")
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
-          FeatureRows(section: "sounds")
+          FeatureRows(section: "sounds", title: "Volume, quiet hours, voice and key alarm")
         }
       }
       .pageColumn(760)
