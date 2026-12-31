@@ -72,8 +72,9 @@ struct SeatsPage: View {
         .frame(height: 230)
       if seat != nil && !now.isEmpty && seat?.matches == false {
         HStack(spacing: 16) {
-          Label("Saved", systemImage: "circle.fill").foregroundStyle(Color.dAccent)
           Label("Now", systemImage: "circle.dashed").foregroundStyle(Color.dMuted)
+          Image(systemName: "arrow.right").foregroundStyle(Color.dMuted)
+          Label("Saved", systemImage: "circle.fill").foregroundStyle(Color.dAccent)
         }
         .font(.caption.weight(.medium))
       }
@@ -111,13 +112,14 @@ struct SeatsPage: View {
   }
 
   private func compare(_ seat: SavedSeat) -> some View {
-    Card("Position", systemImage: "slider.horizontal.below.square.filled.and.square") {
+    let apart = axes.contains { axis in seat.axes[axis.id].map { axis.apart($0, now[axis.id]) } ?? false }
+    return Card("Position", systemImage: "slider.horizontal.below.square.filled.and.square") {
       ForEach(SeatAxis.parts, id: \.id) { part in
         let mine: [SeatAxis] = axes.filter { $0.part == part.id && seat.axes[$0.id] != nil }
         if !mine.isEmpty {
           Label(part.name, systemImage: part.symbol).font(.caption.weight(.semibold)).foregroundStyle(Color.dMuted)
             .padding(.top, 2)
-          ForEach(mine) { axis in AxisBar(axis: axis, saved: seat.axes[axis.id] ?? axis.low, now: now[axis.id]) }
+          ForEach(mine) { axis in AxisBar(axis: axis, saved: seat.axes[axis.id] ?? axis.low, now: now[axis.id], wide: apart) }
         }
       }
       Button("Rename", systemImage: "pencil") { begin(seat) }.buttonStyle(PillButtonStyle())
@@ -157,6 +159,9 @@ struct SeatsPage: View {
         now = SavedSeat.values(answer.obj("position"))
       }
       state = .ready
+      #if DEBUG
+        if Demo.show.hasPrefix("other") { chosen = seats.first { !$0.matches }?.id }
+      #endif
     } catch {
       if !Task.isCancelled { state = .failed(error.localizedDescription) }
     }
@@ -182,6 +187,9 @@ struct SeatAxis: Identifiable {
     low = row.num("min") ?? 0
     high = max((row.num("max") ?? 100), (row.num("min") ?? 0) + 0.001)
   }
+
+  /// Far enough from the saved value to be seen beside it.
+  func apart(_ saved: Double, _ now: Double?) -> Bool { now.map { abs(part($0) - part(saved)) > 0.02 } ?? false }
 
   func part(_ value: Double) -> Double { min(1, max(0, (value - low) / (high - low))) }
 }
@@ -215,10 +223,11 @@ private struct AxisBar: View {
   let axis: SeatAxis
   let saved: Double
   let now: Double?
+  /// Room for two numbers, in every row alike.
+  let wide: Bool
   @Environment(\.dynamicTypeSize) private var type
 
-  /// Far enough from the saved value to be seen beside it.
-  private var elsewhere: Bool { now.map { abs(axis.part($0) - axis.part(saved)) > 0.02 } ?? false }
+  private var elsewhere: Bool { axis.apart(saved, now) }
 
   var body: some View {
     let large = type.isAccessibilitySize
@@ -247,7 +256,7 @@ private struct AxisBar: View {
         Text(Words.number(saved)).foregroundStyle(Color.dText)
       }
       .font(.footnote.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-      .frame(width: large ? nil : 78, alignment: .trailing)
+      .frame(width: large ? nil : wide ? 78 : 38, alignment: .trailing)
     }
     .environment(\.layoutDirection, .leftToRight)
     .accessibilityElement(children: .ignore)

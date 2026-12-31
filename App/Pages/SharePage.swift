@@ -146,7 +146,7 @@ private struct DevicesCard: View {
   private func device(_ symbol: String, _ name: String, _ tint: Color) -> some View {
     VStack(spacing: 7) {
       IconBadge(symbol: symbol, tint: tint, size: 58)
-      Text(name).font(.caption.weight(.semibold)).foregroundStyle(Color.dText).lineLimit(1)
+      Text(name).font(.caption.weight(.semibold)).foregroundStyle(Color.dText).lineLimit(1).minimumScaleFactor(0.6)
     }
     .frame(width: 92)
     .accessibilityElement(children: .combine)

@@ -39,6 +39,8 @@ import Observation
   private(set) var theme = Row()
   private(set) var log = [Row]()
   private(set) var stats = [TripQuery.Kind: TripStats]()
+  /// The overview came from the car since this link stands; else it is the one kept from before.
+  private(set) var overviewNow = false
 
   @ObservationIgnored private weak var session: Session?
   @ObservationIgnored private var car = ""
@@ -112,6 +114,10 @@ import Observation
   func end() {
     busy = false
     queue = []
+    if overviewNow {
+      overviewNow = false
+      asked[.overview] = nil
+    }
     rest()
   }
 
@@ -151,7 +157,10 @@ import Observation
     session.ask(type, body) { [weak self, weak session] result in
       guard let self, let session, session.epoch == epoch, self.car == owner else { return }
       self.busy = false
-      if case .success(let row) = result { self.take(part.name, row, last: last) } else { self.asked[part] = session.now - Self.fresh + 10 }
+      if case .success(let row) = result {
+        self.take(part.name, row, last: last)
+        if part == .overview && !self.overviewNow { self.overviewNow = true }
+      } else { self.asked[part] = session.now - Self.fresh + 10 }
       self.next()
     }
   }

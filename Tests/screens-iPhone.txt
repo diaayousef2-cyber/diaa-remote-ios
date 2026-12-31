@@ -56,6 +56,7 @@ weather-dark|dark|weather||
 weather-light|light|weather||
 seats-dark|dark|seats||
 seats-light|light|seats||
+seats-other|dark|seats|other+bottom|
 signals-dark|dark|signals||
 signals-light|light|signals||
 signals-follow|dark|signals|follow|wait6

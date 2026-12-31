@@ -152,11 +152,10 @@ private struct LinkCard: View {
         .frame(maxWidth: .infinity)
         IconBadge(symbol: "car.side.fill", tint: session.online ? .dBlue : .dMuted, size: 50)
       }
-      HStack(spacing: 8) {
+      FlowLayout(spacing: 8) {
         FactChip(
           text: session.kind?.words ?? "Offline", symbol: session.connection.symbol,
           tint: session.connection.tint)
-        Spacer(minLength: 0)
         FactChip(text: Words.bytes(session.bytesReceived), symbol: "arrow.down", tint: .dBlue)
         FactChip(text: Words.bytes(session.bytesSent), symbol: "arrow.up", tint: .dPurple)
       }

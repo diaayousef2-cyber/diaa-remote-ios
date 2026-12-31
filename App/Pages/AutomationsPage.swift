@@ -265,8 +265,8 @@ struct AutomationsPage: View {
   @State private var question: Question?
   private let model = RulesModel.shared
 
-  /// The car's own count of today; only while a link stands, for it is of a moment.
-  private var today: Row { session.online ? session.homeData.overview.obj("automations") : [:] }
+  /// The car's own count of today; never one kept from before, for it is of a moment.
+  private var today: Row { session.homeData.overviewNow ? session.homeData.overview.obj("automations") : [:] }
 
   /// Why its last run failed, for those the car names (four at most, trouble first).
   private var failed: [Int: Row] {
@@ -334,18 +334,15 @@ struct AutomationsPage: View {
       }
     }
     .sheet(item: $editing) { draft in AutomationEditor(draft: draft, model: model) }
-    #if DEBUG
-      .onChange(of: model.rules.count) { _, _ in
-        guard let id = Demo.after("rule").flatMap(Int.init) else { return }
-        editing = model.rules.first { $0.id == id }.map { RuleDraft($0) }
-      }
-    #endif
     .asks($question)
     .wants(session.homeData, .overview)
     .task(id: "\(search) \(session.online)") {
       if !search.isEmpty { try? await Task.sleep(for: .milliseconds(350)) }
       if !Task.isCancelled {
         await model.load(session, filter: search.trimmingCharacters(in: .whitespaces))
+        #if DEBUG
+          if editing == nil, let id = Demo.after("rule").flatMap(Int.init) { editing = model.rules.first { $0.id == id }.map { RuleDraft($0) } }
+        #endif
       }
     }
     .task(id: model.rules.contains(where: \.running)) {

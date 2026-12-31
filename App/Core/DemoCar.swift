@@ -468,7 +468,6 @@
         case "trips.list", "trips.places", "charging.history", "logs.activity", "automations.list", "files.list":
           return ["rows": [], "next": 0, "newest": 0, "active": true, "gestures": [], "days": Row()]
         case "trips.range": return Row()
-        case "seats.list": return ["seats": [Row](), "axes": DemoData.answer("seats.list", [:])?.rows("axes") ?? []]
         case "trips.stats":
           let today = TripDay.of(Date()).text
           return ["period": request.str("period"), "from": today, "to": today, "today": today, "zone": "UTC", "weekStart": 1, "currency": "", "totals": Row(), "bars": Row(), "records": [Row](), "routes": [Row]()]

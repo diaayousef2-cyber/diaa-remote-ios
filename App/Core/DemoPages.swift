@@ -47,7 +47,7 @@
       case "logs.settings.set":
         logs.merge(row.obj("settings")) { _, new in new }
         return logs
-      case "seats.list": return seats
+      case "seats.list": return DemoCar.arguments.contains("-empty") ? seats.merging(["seats": [Row]()]) { $1 } : seats
       case "seats.rename":
         names[row.int("seat")] = row.str("name")
         return ["seat": row.int("seat"), "name": row.str("name")]
