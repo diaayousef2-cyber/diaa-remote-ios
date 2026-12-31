@@ -92,7 +92,7 @@ struct MaintenancePage: View {
 
   private var restarts: some View {
     Card("Restart", systemImage: "power") {
-      Text(session.can("restart") ? "Only while the car is on, in P and standing still. This phone connects again by itself." : session.online ? "The car offers this phone no restart." : "Possible as soon as the car is reached.")
+      Text(session.can("restart") ? "Only while the car is on, in P and standing still. This \(Own.name) connects again by itself." : session.online ? "The car offers this \(Own.name) no restart." : "Possible as soon as the car is reached.")
         .font(.subheadline).foregroundStyle(Color.dMuted).fixedSize(horizontal: false, vertical: true)
       Group {
         HoldButton(title: "DiaaTool, a few seconds", symbol: "arrow.clockwise", tint: .dAccent) {
@@ -139,7 +139,7 @@ private struct LinkCard: View {
   var body: some View {
     VStack(spacing: 14) {
       HStack(spacing: 10) {
-        IconBadge(symbol: "iphone", tint: .dAccent, size: 50)
+        IconBadge(symbol: Own.symbol, tint: .dAccent, size: 50)
         ZStack {
           FlowDots(active: session.online, tint: tint)
           Text(session.roundTrip.map { "\($0) ms" } ?? session.connection.words)

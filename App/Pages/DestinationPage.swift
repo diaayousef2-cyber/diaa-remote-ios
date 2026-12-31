@@ -93,7 +93,7 @@ struct Destination: Codable, Identifiable, Equatable {
     guard searching else { return }
     suggestions = []
     let code = (error as NSError).code
-    problem = code == Int(MKError.placemarkNotFound.rawValue) ? "No place found" : "The search needs this phone's internet"
+    problem = code == Int(MKError.placemarkNotFound.rawValue) ? "No place found" : "The search needs this \(Own.name)'s internet"
     searching = false
   }
 

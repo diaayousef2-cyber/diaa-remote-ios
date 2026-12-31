@@ -85,7 +85,7 @@ struct BackupPage: View {
         }
       }
       .frame(maxWidth: .infinity)
-      IconBadge(symbol: "iphone", tint: .dAccent, size: 58)
+      IconBadge(symbol: Own.symbol, tint: .dAccent, size: 58)
     }
     .padding(18)
     .cardSurface(tint: part.tint)
@@ -172,7 +172,7 @@ struct BackupPage: View {
       return
     }
     question = Question(
-      title: "Bring the backup to this phone?",
+      title: "Bring the backup to this \(Own.name)?",
       message: "The file holds: \(part.holds.joined(separator: ", ").lowercased()), with every name in them. It is not locked: anyone who gets it can read it.",
       button: "Make it"
     ) {

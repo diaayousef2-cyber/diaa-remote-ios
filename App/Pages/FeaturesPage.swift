@@ -270,7 +270,7 @@ struct FeatureRows: View {
     guard row.cutsLink else { return send(row, value, confirmed: false) }
     question = Question(
       title: "This can end the connection",
-      message: "\(row.title) is part of how this phone reaches the car. After the change the app may not be able to come back by itself.",
+      message: "\(row.title) is part of how this \(Own.name) reaches the car. After the change the app may not be able to come back by itself.",
       button: "Change it"
     ) { send(row, value, confirmed: true) }
   }

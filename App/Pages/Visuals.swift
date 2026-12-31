@@ -59,27 +59,6 @@ struct Banner: View {
   }
 }
 
-/// Small bars without axes: where the high days were.
-struct TrendBars: View {
-  let values: [Double]
-  let tint: Color
-
-  var body: some View {
-    let top = max(values.max() ?? 0, 0.0001)
-    HStack(alignment: .bottom, spacing: 2) {
-      ForEach(values.indices, id: \.self) { i in
-        let part = max(0, values[i]) / top
-        Capsule().fill(tint.opacity(values[i] > 0 ? 0.35 + 0.65 * part : 0.15))
-          .frame(maxWidth: 8)
-          .frame(height: max(3, 24 * part))
-      }
-    }
-    .frame(maxWidth: .infinity, minHeight: 24, maxHeight: 24, alignment: .bottomLeading)
-    .animation(.dSmooth, value: values)
-    .accessibilityHidden(true)
-  }
-}
-
 /// A drive's outline as the car sends it: x and y from 0 to 100, y down.
 struct OutlineShape: Shape {
   let points: [Int]

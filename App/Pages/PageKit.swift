@@ -6,6 +6,13 @@ import UniformTypeIdentifiers
 
 // What the pages share: load states, skeletons, notes, confirmations, numbers, exports.
 
+/// What this app runs on, in its words and pictures.
+@MainActor enum Own {
+  static let pad = UIDevice.current.userInterfaceIdiom == .pad
+  static let name = pad ? "iPad" : "phone"
+  static let symbol = pad ? "ipad" : "iphone"
+}
+
 enum LoadState: Equatable {
   case idle, loading, ready
   case failed(String)

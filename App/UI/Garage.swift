@@ -129,7 +129,7 @@ private struct LinkPicture: View {
 
   var body: some View {
     HStack(spacing: 10) {
-      end("iphone")
+      end(Own.symbol)
       FlowDots(active: live || link.busy, tint: link.tint, count: 4)
       Image(systemName: link.symbol)
         .font(.system(size: 18, weight: .bold))

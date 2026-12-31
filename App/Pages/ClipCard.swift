@@ -105,7 +105,7 @@ struct ReceivedClip: View {
         Spacer()
         Image(systemName: "car.side.fill")
         Image(systemName: "arrow.forward").font(.caption)
-        Image(systemName: "iphone")
+        Image(systemName: Own.symbol)
       }
       .foregroundStyle(Color.dMuted)
       .accessibilityHidden(true)

@@ -110,7 +110,7 @@ private struct DevicesCard: View {
     let incoming = board.capturing || board.message.hasPrefix("Receiving")
     VStack(spacing: 14) {
       HStack(spacing: 12) {
-        device("iphone", "This phone", .dAccent)
+        device(Own.symbol, "This \(Own.name)", .dAccent)
         middle(board, busy: busy, incoming: incoming)
         device("car.side.fill", session.car?.name ?? "No car", session.online ? .dBlue : .dMuted)
       }
@@ -189,7 +189,7 @@ private struct FilesAway: View {
     EmptyNote(
       session.online ? "Files need Wi-Fi" : session.connection.busy ? "Looking for the car" : "Not connected", systemImage: "wifi",
       message: session.online
-        ? "Text goes over Bluetooth too. Files, photos, screenshots and recordings appear as soon as the car is on Wi-Fi with this phone."
+        ? "Text goes over Bluetooth too. Files, photos, screenshots and recordings appear as soon as the car is on Wi-Fi with this \(Own.name)."
         : "Text you send now waits here and goes out by itself. Files, screenshots and recordings appear once the car is reached over Wi-Fi.",
       actionTitle: "Connection", action: { router.connection = true })
   }
@@ -548,7 +548,7 @@ private struct CarGallery: View {
 
   @ViewBuilder private func menu(_ item: CompanionItem) -> some View {
     if board.saved(item) == nil {
-      Button("Bring to this phone", systemImage: "arrow.down.circle") { board.download(item) }
+      Button("Bring to this \(Own.name)", systemImage: "arrow.down.circle") { board.download(item) }
         .disabled(board.progress != nil || board.capturing)
     }
     // Recordings of the dashcam are not DiaaTool's: the car deletes only its own captures.
@@ -577,7 +577,7 @@ private struct CarGallery: View {
     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(item.name)
-    .accessibilityValue(saved ? "On this phone" : Words.bytes(item.size))
+    .accessibilityValue(saved ? "On this \(Own.name)" : Words.bytes(item.size))
   }
 
   private func when(_ item: CompanionItem) -> String {
@@ -689,7 +689,7 @@ private struct CarFileSheet: View {
         Button("Open", systemImage: "eye.fill") { open(file) }
           .buttonStyle(PillButtonStyle(prominent: true)).transition(.dMorph)
       } else {
-        Button("Bring to this phone", systemImage: "arrow.down.circle.fill") { board.download(item) }
+        Button("Bring to this \(Own.name)", systemImage: "arrow.down.circle.fill") { board.download(item) }
           .buttonStyle(PillButtonStyle(prominent: true)).disabled(board.capturing)
           .transition(.dMorph)
       }
@@ -775,7 +775,7 @@ private struct LibraryCard: View {
 
   var body: some View {
     let items = items
-    Card("On this phone", systemImage: "iphone") {
+    Card("On this \(Own.name)", systemImage: Own.symbol) {
       if items.isEmpty {
         PictureNote(text: "What the car sends lands here", symbol: "tray.fill")
       } else {
