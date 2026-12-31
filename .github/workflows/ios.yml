@@ -1,0 +1,55 @@
+name: iOS build and tests
+
+on:
+  push:
+    branches: [v2]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A run that is under way ends; of those waiting only the newest stays.
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: bash check-mac.sh
+      - name: Package the unsigned device build
+        run: |
+          mkdir -p build/package/Payload
+          ditto build/DerivedData/Build/Products/Release-iphoneos/DiaaRemote.app build/package/Payload/DiaaRemote.app
+          ditto -c -k --keepParent build/package/Payload build/DiaaRemote-unsigned.ipa
+      - uses: actions/upload-artifact@v6
+        with:
+          name: DiaaRemote-unsigned
+          path: build/DiaaRemote-unsigned.ipa
+          if-no-files-found: error
+
+  # Each device builds for itself: under two minutes, less than a second wait for a runner.
+  screens:
+    runs-on: macos-26
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPhone, iPad]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: bash Tests/screens.sh ${{ matrix.device }}
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: screens-${{ matrix.device }}
+          path: build/screens
+          if-no-files-found: warn
