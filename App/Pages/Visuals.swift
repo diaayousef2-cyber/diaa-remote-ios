@@ -136,6 +136,76 @@ struct OutlineView: View {
   }
 }
 
+/// The kilometres as a progress bar, full at the longer of the two periods. It fills when it appears, follows
+/// every change, and light runs along it once; during a drive the light comes back every few seconds.
+struct DistanceBar: View {
+  let km: Double
+  let electric: Double
+  var before: Double?
+  var live = false
+  @State private var arrived = false
+  @State private var light = false
+
+  static let height: CGFloat = 16
+
+  var body: some View {
+    let most: Double = max(km, before ?? 0, 0.1)
+    GeometryReader { proxy in
+      let length: CGFloat = max(1, proxy.size.width)
+      let filled: CGFloat = arrived && km > 0.05 ? max(Self.height, length * CGFloat(km / most)) : 0
+      let green: CGFloat = filled * CGFloat(min(1, max(0, electric / max(km, 0.1))))
+      ZStack(alignment: .leading) {
+        Capsule().fill(Color.dText.opacity(0.1)).frame(height: Self.height)
+        ZStack(alignment: .leading) {
+          Rectangle().fill(LinearGradient(colors: [Color.dEngine.opacity(0.75), Color.dEngine], startPoint: .leading, endPoint: .trailing))
+          Rectangle().fill(LinearGradient(colors: [Color.dElectric.opacity(0.7), Color.dElectric], startPoint: .leading, endPoint: .trailing))
+            .frame(width: green)
+          LinearGradient(colors: [.white.opacity(0), .white.opacity(0.5), .white.opacity(0)], startPoint: .leading, endPoint: .trailing)
+            .frame(width: 90)
+            .offset(x: light ? length : -90)
+        }
+        .frame(width: filled, height: Self.height, alignment: .leading)
+        .clipShape(Capsule())
+        if let before, before > 0.05 {
+          PeriodMark().offset(x: min(length - PeriodMark.width, length * CGFloat(before / most)))
+            .opacity(arrived ? 1 : 0)
+        }
+      }
+      .frame(maxHeight: .infinity)
+    }
+    .environment(\.layoutDirection, .leftToRight)
+    .animation(.dGentle, value: arrived)
+    .animation(.dGentle, value: km)
+    .animation(.dGentle, value: electric)
+    .animation(.dGentle, value: before)
+    .onAppear { arrived = true }
+    .task(id: live) { await shine() }
+    .accessibilityHidden(true)
+  }
+
+  private func shine() async {
+    guard !UIAccessibility.isReduceMotionEnabled else { return }
+    var wait: Double = 0.7
+    repeat {
+      var still = Transaction()
+      still.disablesAnimations = true
+      withTransaction(still) { light = false }
+      do { try await Task.sleep(for: .seconds(wait)) } catch { return }
+      withAnimation(.easeInOut(duration: 1.1)) { light = true }
+      wait = 3
+    } while live && !Task.isCancelled
+  }
+}
+
+/// Where the period before ended; the same mark stands in front of the comparison under the bar.
+struct PeriodMark: View {
+  static let width: CGFloat = 4
+
+  var body: some View {
+    Capsule().fill(Color.dText.opacity(0.7)).frame(width: Self.width, height: 26)
+  }
+}
+
 /// One day from midnight to midnight with a window on it, dragged at both ends in steps of 5 minutes.
 struct DayTrack: View {
   @Binding var start: Int

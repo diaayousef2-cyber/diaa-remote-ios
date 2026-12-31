@@ -417,6 +417,13 @@ struct FaultReport: Equatable {
       aux = row.num("aux")
       warn = Set(row.sayings("warn", 20))
     }
+    /// What the battery gives, in kW; below zero it takes.
+    var power: Double? {
+      guard let volts, let amps else { return nil }
+      return volts * amps / 1000
+    }
+    /// Less than this is rest.
+    static let rest = 0.3
   }
   struct Stream: Equatable {
     enum State: String { case off, starting, live, waiting, failed }
@@ -493,6 +500,34 @@ struct FaultReport: Equatable {
       modules = row.named("modules", HealthLimit.lines) { one in HealthLine(one).map { Module(line: $0, low: one.num("low"), high: one.num("high")) } }
     }
   }
+  /// The whole battery's resistance, measured by the car on each recorded drive.
+  struct Strength: Equatable {
+    struct Drive: Equatable, Identifiable {
+      let id: Int
+      let at: Date
+      let milliohms: Double, celsius: Double
+    }
+    let at: Date?
+    let milliohms: Double, celsius: Double
+    let words: String, note: String
+    /// The middle of earlier drives with a battery as warm; nil while there are too few.
+    let usual: Double?
+    /// Oldest first, the last one included.
+    let drives: [Drive]
+    init?(_ row: Row) {
+      guard let ohms = row.num("milliohms"), let warmth = row.num("celsius") else { return nil }
+      at = row.when("at")
+      milliohms = ohms
+      celsius = warmth
+      words = row.say("words")
+      note = row.say("note")
+      usual = row.num("usual")
+      drives = row.rows("drives").suffix(HealthLimit.days).enumerated().compactMap { i, one in
+        guard let at = one.when("at"), let ohms = one.num("milliohms"), let warmth = one.num("celsius") else { return nil }
+        return Drive(id: i, at: at, milliohms: ohms, celsius: warmth)
+      }
+    }
+  }
   struct Day: Equatable, Identifiable {
     /// 2026-12-01
     let id: String
@@ -506,6 +541,7 @@ struct FaultReport: Equatable {
   private(set) var cellsAt: Date?
   private(set) var probes: Probes?
   private(set) var probesAt: Date?
+  private(set) var strength: Strength?
   private(set) var controller = Controller()
   private(set) var days = [Day]()
   private(set) var trend: HealthLine?
@@ -530,6 +566,10 @@ struct FaultReport: Equatable {
       if probes != next { probes = next }
     }
     if has("probesAt"), probesAt != row.when("probesAt") { probesAt = row.when("probesAt") }
+    if has("strength") {
+      let next = row.object("strength").flatMap(Strength.init)
+      if strength != next { strength = next }
+    }
     if has("controller") {
       let next = Controller(row.obj("controller"))
       if controller != next { controller = next }

@@ -10,6 +10,7 @@ struct BatteryPage: View {
         PackCard()
         CellsCard()
         ProbesCard()
+        StrengthCard()
         ControllerCard()
         AgingCard()
       }
@@ -32,6 +33,7 @@ private struct PackCard: View {
         if battery.packAt != nil { ReadAge(date: battery.packAt, words: "From the car") }
       }
       if pack.state == .ok {
+        if let power = pack.power, session.health.current.contains(.battery), !session.health.job.asleep { PowerLine(kilowatts: power) }
         layout {
           RingGauge(value: (pack.soc ?? 0) / 100, tint: .dElectric, lineWidth: 11) {
             VStack(spacing: 0) {
@@ -58,8 +60,37 @@ private struct PackCard: View {
 
   private func heat(_ pack: HealthBattery.Pack) -> String {
     guard let low = pack.coldest, let high = pack.hottest, low != high else { return Health.number(pack.hottest ?? pack.coldest) }
-    return Health.number(low) + "–" + Health.number(high)
+    return Health.number(low) + "—" + Health.number(high)
   }
+}
+
+/// What the battery does now, in words: gives, takes or rests.
+private struct PowerLine: View {
+  let kilowatts: Double
+
+  private enum Way { case gives, takes, rests }
+  private var way: Way { abs(kilowatts) < HealthBattery.Pack.rest ? .rests : kilowatts > 0 ? .gives : .takes }
+
+  var body: some View {
+    let amount: String = Health.number(abs(kilowatts), abs(kilowatts) < 10 ? 1 : 0) + " kW"
+    HStack(spacing: 10) {
+      Image(systemName: way == .gives ? "arrow.up.right" : way == .takes ? "arrow.down.left" : "pause.fill")
+        .font(.subheadline.weight(.bold)).foregroundStyle(tint).frame(width: 30, height: 30)
+        .background(Circle().fill(tint.opacity(0.16)))
+        .contentTransition(.symbolEffect(.replace))
+        .accessibilityHidden(true)
+      Text(way == .gives ? "Giving " + amount : way == .takes ? "Taking " + amount : "At rest")
+        .font(.headline).monospacedDigit().foregroundStyle(Color.dText).contentTransition(.numericText())
+      if way != .rests {
+        FlowDots(active: true, tint: tint, reversed: way == .takes, count: 3).frame(maxWidth: 90)
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .animation(.dSmooth, value: way)
+    .accessibilityElement(children: .combine)
+  }
+
+  private var tint: Color { way == .gives ? .dAmber : way == .takes ? .dElectric : .dMuted }
 }
 
 // MARK: - Every cell
@@ -364,6 +395,88 @@ private struct ProbesCard: View {
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("Probe \(i + 1)")
     .accessibilityValue(celsius.map { Health.number($0) + " degrees" } ?? "No value")
+  }
+}
+
+// MARK: - Strength
+
+/// How little the pack's voltage gives way: its resistance, drive by drive. No colour of good or bad, since how
+/// much is too much is not known.
+private struct StrengthCard: View {
+  @Environment(Session.self) private var session
+
+  var body: some View {
+    let strength: HealthBattery.Strength? = session.health.battery.strength
+    Card {
+      VStack(alignment: .leading, spacing: 4) {
+        CardTitle(title: "Strength under load", systemImage: "dumbbell.fill", tint: .dBlue)
+        Text("Resistance of the whole battery: the lower, the less its voltage gives way.").font(.caption).foregroundStyle(Color.dMuted)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+      if let strength {
+        Tiles(minimum: 96, spacing: 12) {
+          HealthFigure(label: "Last drive" + (strength.at.map { ", " + $0.formatted(.dateTime.day().month(.abbreviated).hour().minute()) } ?? ""), value: Health.number(strength.milliohms), unit: "mΩ")
+          HealthFigure(label: "Battery then", value: Health.number(strength.celsius), unit: "°C")
+          if let usual = strength.usual { HealthFigure(label: "Usual when this warm", value: Health.number(usual), unit: "mΩ") }
+        }
+        if !strength.words.isEmpty {
+          Text(strength.words).font(.subheadline.weight(.medium)).foregroundStyle(Color.dText).fixedSize(horizontal: false, vertical: true)
+        }
+        if !strength.drives.isEmpty { StrengthChart(drives: strength.drives) }
+        if !strength.note.isEmpty {
+          Text(strength.note).font(.caption).foregroundStyle(Color.dMuted).fixedSize(horizontal: false, vertical: true)
+        }
+      } else {
+        InfoNote(
+          text: "Nothing measured yet. It comes by itself with the next recorded drive that has some firm acceleration or braking (Trips, Record trips).",
+          symbol: "circle.dashed")
+      }
+    }
+    .animation(.dSmooth, value: strength)
+  }
+}
+
+/// Every measured drive as a dot over the battery's warmth; older ones paler, the last one ringed.
+private struct StrengthChart: View {
+  let drives: [HealthBattery.Strength.Drive]
+
+  var body: some View {
+    let warmth = drives.map(\.celsius), ohms = drives.map(\.milliohms)
+    let cold: Double = (warmth.min() ?? 0) - 2, warm: Double = (warmth.max() ?? 0) + 2
+    let low: Double = (ohms.min() ?? 0) - 5, high: Double = (ohms.max() ?? 0) + 5
+    VStack(alignment: .leading, spacing: 6) {
+      Text("mΩ").font(.caption2).foregroundStyle(Color.dMuted).accessibilityHidden(true)
+      Chart(Array(drives.enumerated()), id: \.element.id) { i, drive in
+        let last: Bool = i == drives.count - 1
+        PointMark(x: .value("Battery", drive.celsius), y: .value("Resistance", drive.milliohms))
+          .symbolSize(last ? 90 : 55)
+          .foregroundStyle(Color.dBlue.opacity(last ? 1 : 0.25 + 0.5 * Double(i + 1) / Double(drives.count)))
+          .annotation(position: .overlay) {
+            if last { Circle().strokeBorder(Color.dText, lineWidth: 2).frame(width: 18, height: 18) }
+          }
+      }
+      .chartXScale(domain: cold...warm)
+      .chartYScale(domain: low...high)
+      .chartXAxis {
+        AxisMarks(values: .automatic(desiredCount: 5)) { value in
+          AxisGridLine().foregroundStyle(Color.dBorder.opacity(0.4))
+          AxisValueLabel { if let celsius = value.as(Double.self) { Text(Health.number(celsius) + "°") } }
+        }
+      }
+      .chartYAxis {
+        AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { _ in
+          AxisGridLine().foregroundStyle(Color.dBorder.opacity(0.4))
+          AxisValueLabel()
+        }
+      }
+      .frame(height: 170)
+      Text("Battery warmth in °C. The ringed dot is the last drive; older ones are paler.").font(.caption2).foregroundStyle(Color.dMuted)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+    .environment(\.layoutDirection, .leftToRight)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel("Resistance of \(Health.count(drives.count, "drive", "drives")) over the battery's warmth")
+    .accessibilityValue(drives.last.map { "Last: " + Health.number($0.milliohms) + " milliohms at " + Health.number($0.celsius) + " degrees" } ?? "")
   }
 }
 

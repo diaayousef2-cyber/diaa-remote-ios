@@ -76,7 +76,7 @@ struct BatteryRing: View {
       }
       .frame(width: 80, height: 80)
       VStack(spacing: 0) {
-        RollingText(text: live["range"].map { Show.whole($0) + " km" } ?? "–", size: 16, weight: .semibold)
+        RollingText(text: live["range"].map { Show.whole($0) + " km" } ?? "—", size: 16, weight: .semibold)
         Text("electric").font(.caption2).foregroundStyle(Color.dMuted)
       }
     }
@@ -97,13 +97,13 @@ struct ClimateGlance: View {
     VStack(spacing: 8) {
       Fan(level: fan, tint: tint).frame(width: 72, height: 72).padding(4)
       VStack(spacing: 0) {
-        RollingText(text: Show.number(live["inside"]) + "°", size: 16, weight: .semibold)
+        RollingText(text: Show.number(live["inside"], "°"), size: 16, weight: .semibold)
         Text("inside").font(.caption2).foregroundStyle(Color.dMuted)
       }
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("Inside")
-    .accessibilityValue(Show.number(live["inside"]) + " degrees, climate " + (on ? "on" : "off"))
+    .accessibilityValue(Show.number(live["inside"], " degrees") + (live["power"] == nil ? "" : on ? ", climate on" : ", climate off"))
   }
 }
 

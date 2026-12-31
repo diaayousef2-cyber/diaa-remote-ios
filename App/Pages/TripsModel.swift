@@ -289,7 +289,7 @@ extension TripMetric {
   }
   /// Without its unit; a time says it itself.
   func number(_ value: Double?) -> String {
-    guard let value else { return "–" }
+    guard let value else { return "—" }
     switch self {
     case .distance, .power: return Words.number(value, abs(value) >= 100 ? 0 : 1)
     case .fuel: return Words.number(value, 1)

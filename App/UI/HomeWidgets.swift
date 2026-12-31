@@ -210,10 +210,10 @@ private struct DoorWords: View {
     let windows: Int = pose.windows.filter { $0 > 0.02 }.count
     let calm: Bool = open == 0 && windows == 0
     VStack(alignment: .leading, spacing: 4) {
-      Label(!known || pose.lock == 0 ? "–" : pose.lock == 2 ? "Locked" : "Unlocked", systemImage: pose.lock == 1 ? "lock.open.fill" : "lock.fill")
+      Label(!known || pose.lock == 0 ? "—" : pose.lock == 2 ? "Locked" : "Unlocked", systemImage: pose.lock == 1 ? "lock.open.fill" : "lock.fill")
         .foregroundStyle(!known || pose.lock == 0 ? Color.dMuted : pose.lock == 2 ? .dSuccess : .dWarning)
       Label(
-        !known ? "–" : calm ? "All closed" : open > 0 ? "\(open) open" + (windows > 0 ? ", \(windows) windows" : "") : windows == 1 ? "1 window open" : "\(windows) windows open",
+        !known ? "—" : calm ? "All closed" : open > 0 ? "\(open) open" + (windows > 0 ? ", \(windows) windows" : "") : windows == 1 ? "1 window open" : "\(windows) windows open",
         systemImage: open > 0 ? "car.side.front.open.fill" : "car.side.fill")
         .foregroundStyle(!known ? Color.dMuted : calm ? .dSuccess : .dWarning)
     }
@@ -281,9 +281,9 @@ private struct RangeWidget: View {
         RangeArt(item: item)
       } else if item != nil {
         VStack(alignment: .leading, spacing: 6) {
-          RollingText(text: Show.whole(item?.live["total"] ?? (ev ?? 0) + (fuel ?? 0)) + " km", size: 25)
-          Label(Show.whole(ev) + " km", systemImage: "bolt.fill").foregroundStyle(Color.dElectric)
-          Label(Show.whole(fuel) + " km", systemImage: "fuelpump.fill").foregroundStyle(Color.dEngine)
+          RollingText(text: Show.whole(item?.live["total"] ?? (ev == nil && fuel == nil ? nil : (ev ?? 0) + (fuel ?? 0)), " km"), size: 25)
+          Label(Show.whole(ev, " km"), systemImage: "bolt.fill").foregroundStyle(Color.dElectric)
+          Label(Show.whole(fuel, " km"), systemImage: "fuelpump.fill").foregroundStyle(Color.dEngine)
         }
         .font(.footnote.weight(.semibold)).monospacedDigit()
       } else {
@@ -341,12 +341,12 @@ private struct ClimateWidget: View {
         let on: Bool = (item?.live["power"] ?? 0) != 0
         VStack(alignment: .leading, spacing: 4) {
           HStack {
-            RollingText(text: Show.number(item?.live["inside"]) + "°", size: 30)
+            RollingText(text: Show.number(item?.live["inside"], "°"), size: 30)
             Spacer(minLength: 0)
             Fan(level: on ? max(0, item?.live["fan"] ?? 0) : 0, tint: !on ? .dMuted : item?.live["ac"] == 1 ? .dCool : .dAccent).frame(width: 40, height: 40)
           }
-          Text(on ? "Set to " + Show.number(item?.live["set"]) + "°" : "Climate is off").font(.footnote.weight(.semibold)).foregroundStyle(Color.dText)
-          Text("Outside " + Show.number(item?.live["outside"]) + "°").font(.footnote).foregroundStyle(Color.dMuted)
+          Text(on ? "Set to " + Show.number(item?.live["set"], "°") : item?.live["power"] == nil ? "Climate —" : "Climate is off").font(.footnote.weight(.semibold)).foregroundStyle(Color.dText)
+          Text("Outside " + Show.number(item?.live["outside"], "°")).font(.footnote).foregroundStyle(Color.dMuted)
         }
         .lineLimit(1).minimumScaleFactor(0.7)
       }

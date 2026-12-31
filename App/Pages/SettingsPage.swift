@@ -97,8 +97,8 @@ struct SettingsPage: View {
 
   private var about: some View {
     let info = Bundle.main.infoDictionary ?? [:]
-    let version = info["CFBundleShortVersionString"] as? String ?? "–"
-    let build = info["CFBundleVersion"] as? String ?? "–"
+    let version = info["CFBundleShortVersionString"] as? String ?? "—"
+    let build = info["CFBundleVersion"] as? String ?? "—"
     return Card("About", systemImage: "info.circle") {
       line("Diaa Remote", version + " (" + build + ")")
       if let car = session.car { line("Car", car.name) }

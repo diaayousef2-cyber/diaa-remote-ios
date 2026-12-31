@@ -375,7 +375,7 @@ private struct LanesCard: View {
   }
 
   private func value(_ curve: TripTrack.Curve, _ i: Int) -> String {
-    guard let value = track.values(curve)[i] else { return "–" }
+    guard let value = track.values(curve)[i] else { return "—" }
     return Words.number(value, curve == .use ? 1 : 0) + " " + curve.unit
   }
 }
@@ -390,7 +390,7 @@ private struct Reading: View {
     HStack(spacing: 0) {
       figure(Self.clock(seconds), "driven")
       figure(Words.number(track.km[i]) + " km", "so far")
-      figure(track.kwh[i].map { Words.number($0, 1) + " kWh" } ?? "–", "electricity")
+      figure(track.kwh[i].map { Words.number($0, 1) + " kWh" } ?? "—", "electricity")
       if let fuel = track.fuel[i], (track.fuel.last ?? nil) ?? 0 > 0 { figure(Words.number(fuel, 1) + " L", "fuel") }
     }
   }
@@ -541,15 +541,8 @@ private struct HeadCard: View {
       Tiles(minimum: 96, spacing: 14) { ForEach(figures) { HealthFigure(label: $0.id, value: $0.value, unit: $0.unit, size: 22) } }
       if let part = trip.electric, part < 0.995 {
         VStack(alignment: .leading, spacing: 6) {
-          GeometryReader { proxy in
-            HStack(spacing: 3) {
-              Capsule().fill(Color.dElectric).frame(width: max(4, proxy.size.width * CGFloat(part)))
-              Capsule().fill(Color.dEngine)
-            }
-          }
-          .frame(height: 9)
-          .environment(\.layoutDirection, .leftToRight)
-          Text(Words.number(trip.evKm) + " km electric, the rest with the engine").font(.caption).foregroundStyle(Color.dMuted)
+          DistanceBar(km: trip.km ?? 0, electric: trip.evKm ?? 0, live: !detail.editable).frame(height: DistanceBar.height)
+          Text(part > 0.005 ? Words.number(trip.evKm) + " km electric, the rest with the engine" : "All of it with the engine").font(.caption).foregroundStyle(Color.dMuted)
         }
       }
       if let a = trip.socStart, let b = trip.socEnd { SocBar(from: a, to: b) }
@@ -704,7 +697,7 @@ private struct TripCompare: View {
   let model: TripsModel
 
   var body: some View {
-    if let stats = model.stats, stats.totals.drives > 2, !trip.parked, (trip.km ?? 0) >= 1 {
+    if let stats = model.stats, stats.totals.drives > 2, model.live?.id != trip.id, !trip.parked, (trip.km ?? 0) >= 1 {
       let usual = stats.totals
       let pace: Double? = trip.moving > 60_000 ? trip.km.map { $0 / (Double(trip.moving) / 3_600_000) } : nil
       Card("Against " + TripWords.span(stats.from, stats.to, today: stats.today, kind: model.shown?.kind == .custom ? .custom : model.shown?.kind ?? .custom), systemImage: "scalemass.fill") {

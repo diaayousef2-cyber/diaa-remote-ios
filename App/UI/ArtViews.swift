@@ -63,17 +63,17 @@ extension PanelItem {
 }
 
 enum Show {
-  /// To one decimal place, without ".0"; "–" when there is no reading.
-  static func number(_ v: Double?) -> String {
-    guard let v, v.isFinite else { return "–" }
+  /// To one decimal place, without ".0"; "—" alone, without a unit, when there is no reading.
+  static func number(_ v: Double?, _ unit: String = "") -> String {
+    guard let v, v.isFinite else { return "—" }
     let tenths: Double = (v * 10).rounded() / 10
-    return tenths == tenths.rounded() ? String(Int(tenths)) : String(format: "%.1f", tenths)
+    return (tenths == tenths.rounded() ? String(Int(tenths)) : String(format: "%.1f", tenths)) + unit
   }
-  static func whole(_ v: Double?) -> String {
-    guard let v, v.isFinite else { return "–" }
-    return String(Int(v.rounded()))
+  static func whole(_ v: Double?, _ unit: String = "") -> String {
+    guard let v, v.isFinite else { return "—" }
+    return String(Int(v.rounded())) + unit
   }
-  static func percent(_ v: Double?) -> String { v == nil ? "–" : whole(v) + "%" }
+  static func percent(_ v: Double?) -> String { whole(v, "%") }
 }
 
 /// A number that rolls to its next value.
@@ -290,7 +290,7 @@ struct TyresArt: View {
         Text("kPa").font(.caption2).foregroundStyle(Color.dMuted)
       }
       if let t = live["t_" + place] {
-        Text(Show.whole(t) + " °C").font(.caption.monospacedDigit()).foregroundStyle(Color.dMuted)
+        Text(Show.whole(t, " °C")).font(.caption.monospacedDigit()).foregroundStyle(Color.dMuted)
       }
     }
   }
@@ -606,7 +606,7 @@ struct PowerArt: View {
     let f: Double = Swift.min(1, Swift.max(-1, (kw ?? 0) / top))
     // Small powers matter most: a square root opens up the start of the scale.
     let bend: Double = f < 0 ? -(-f).squareRoot() : f.squareRoot()
-    let shown: String = kw.map { abs($0) < 10 ? Show.number($0) : Show.whole($0) } ?? "–"
+    let shown: String = kw.map { abs($0) < 10 ? Show.number($0) : Show.whole($0) } ?? "—"
     GeometryReader { proxy in
       let side: CGFloat = Swift.min(proxy.size.width, proxy.size.height * 1.62)
       let line: CGFloat = Swift.max(8, side * 0.075)
@@ -731,7 +731,7 @@ struct ClimateArt: View {
   let item: PanelItem
   var body: some View {
     let live = item.live
-    let on: Bool = (live["power"] ?? 1) != 0
+    let on: Bool = (live["power"] ?? 0) != 0
     let cooling: Bool = on && live["ac"] == 1
     let fan: Double = on ? max(0, live["fan"] ?? 0) : 0
     let tint: Color = !on ? .dMuted : cooling ? .dCool : .dAccent
@@ -739,14 +739,14 @@ struct ClimateArt: View {
       Fan(level: fan, tint: tint).frame(maxWidth: 92)
       VStack(alignment: .leading, spacing: 4) {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-          RollingText(text: Show.number(live["inside"]) + "°", size: 34)
+          RollingText(text: Show.number(live["inside"], "°"), size: 34)
           Text("inside").font(.subheadline).foregroundStyle(Color.dMuted)
         }
         Text(caption(live, on: on)).font(.subheadline.monospacedDigit()).foregroundStyle(Color.dMuted)
           .lineLimit(2).minimumScaleFactor(0.8)
         HStack(spacing: 6) {
           if cooling { ArtTag(text: "A/C", tint: .dCool).transition(.dMorph) }
-          ArtTag(text: on ? (fan > 0 ? "Fan \(Int(fan))" : "Fan off") : "Off", tint: tint)
+          ArtTag(text: on ? (live["fan"] == nil ? "On" : fan > 0 ? "Fan \(Int(fan))" : "Fan off") : live["power"] == nil ? "—" : "Off", tint: tint)
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -818,7 +818,7 @@ struct LightsArt: View {
     if pose.signalling {
       out.append((pose.turn == 2 ? "Left" : pose.turn == 4 ? "Right" : "Hazard", .dAmber))
     }
-    if out.isEmpty { out.append((live.isEmpty ? "–" : "All off", .dMuted)) }
+    if out.isEmpty { out.append((live.isEmpty ? "—" : "All off", .dMuted)) }
     return out
   }
 }
@@ -856,7 +856,7 @@ struct ParkingArt: View {
           RollingText(text: Show.whole(nearest) + " cm", size: 22, color: Self.tone(nearest))
             .transition(.dMorph)
         } else {
-          Text(item.live.isEmpty ? "–" : "Clear").font(.subheadline).foregroundStyle(Color.dMuted)
+          Text(item.live.isEmpty ? "—" : "Clear").font(.subheadline).foregroundStyle(Color.dMuted)
         }
       }
       .animation(.dSmooth, value: nearest < 150)
@@ -1116,7 +1116,7 @@ struct RangeArt: View {
   private func rangePart(_ symbol: String, _ km: Double?, _ tint: Color) -> some View {
     HStack(spacing: 5) {
       Image(systemName: symbol)
-      Text(Show.whole(km) + " km").monospacedDigit().contentTransition(.numericText())
+      Text(Show.whole(km, " km")).monospacedDigit().contentTransition(.numericText())
     }
     .font(.footnote.weight(.semibold))
     .foregroundStyle(tint)
@@ -1207,7 +1207,7 @@ struct SlopeArt: View {
     let degrees: Double? = item.live["slope"] ?? item.part("slope")
     let tilt: Double = max(-30, min(30, degrees ?? 0))
     VStack(spacing: 4) {
-      RollingText(text: Show.whole(degrees) + "°", size: 26)
+      RollingText(text: Show.whole(degrees, "°"), size: 26)
       ZStack {
         Capsule().fill(Color.dMuted.opacity(0.35)).frame(height: 4)
         Image(systemName: "car.side.fill").font(.system(size: 38)).foregroundStyle(Color.item(item.color))

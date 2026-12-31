@@ -184,7 +184,7 @@ struct ChipPicker<Value: Hashable>: View {
 
 enum Words {
   static func time(_ ms: Int) -> String {
-    guard ms > 0 else { return "–" }
+    guard ms > 0 else { return "—" }
     return date(ms).formatted(date: .abbreviated, time: .shortened)
   }
 
@@ -197,12 +197,12 @@ enum Words {
   }
 
   static func number(_ value: Double?, _ digits: Int = 1) -> String {
-    guard let value, value.isFinite else { return "–" }
+    guard let value, value.isFinite else { return "—" }
     return value.formatted(.number.precision(.fractionLength(0...digits)))
   }
 
   static func money(_ value: Double?, _ currency: String) -> String {
-    guard value != nil else { return "–" }
+    guard value != nil else { return "—" }
     let amount = number(value, 2)
     return currency.isEmpty ? amount : amount + " " + currency
   }

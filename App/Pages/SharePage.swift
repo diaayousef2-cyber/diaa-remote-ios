@@ -608,8 +608,7 @@ private struct CarGallery: View {
     } catch {
       withAnimation(.dSmooth) { _ = gone.remove(item.id) }
       Haptic.error()
-      let refusal = error as? RemoteError
-      guard refusal?.code == "unknown_type" || refusal?.message == "Unknown companion request" else {
+      guard (error as? RemoteError)?.code == "unknown_type" else {
         return session.toast(error.localizedDescription, .error)
       }
       Self.without.insert(session.car?.id ?? "")

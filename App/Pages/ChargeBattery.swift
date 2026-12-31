@@ -28,7 +28,7 @@ struct ChargeHero: View {
     VStack(alignment: .leading, spacing: 16) {
       HStack(alignment: .center) {
         HStack(alignment: .firstTextBaseline, spacing: 2) {
-          RollingText(text: charge.soc.map { Words.number($0, 0) } ?? "–", size: 60)
+          RollingText(text: charge.soc.map { Words.number($0, 0) } ?? "—", size: 60)
           Text("%").font(.title2.weight(.semibold)).foregroundStyle(Color.dMuted)
         }
         .accessibilityElement(children: .combine)

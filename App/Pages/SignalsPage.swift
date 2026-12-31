@@ -266,7 +266,7 @@ private struct SignalNames {
 
   func text(_ live: SignalLive) -> String {
     if let text = live.text { return text }
-    guard let value = live.value else { return "–" }
+    guard let value = live.value else { return "—" }
     if value == value.rounded(), abs(value) < 1e9, let name = names[Int(value)] { return name }
     return Words.number(value, 3)
   }

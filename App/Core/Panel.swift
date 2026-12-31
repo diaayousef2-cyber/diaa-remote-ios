@@ -98,8 +98,8 @@ struct PanelSection: Identifiable {
   var currentState: ItemState? { states.indices.contains(state) ? states[state] : nil }
   var named: ItemState? { value.flatMap { value in names.first { $0.value == value } } }
   var text: String {
-    if kind == .button { return currentState?.name ?? "–" }
-    return value.map { text(for: $0) } ?? "–"
+    if kind == .button { return currentState?.name ?? "—" }
+    return value.map { text(for: $0) } ?? "—"
   }
 
   func text(for value: Int) -> String {

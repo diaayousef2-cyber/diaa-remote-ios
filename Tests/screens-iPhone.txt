@@ -176,6 +176,8 @@ health-battery|dark|health|health:battery|
 health-battery-light|light|health|health:battery|
 health-battery-bars|light|health|health:battery+bars+down22|
 health-battery-controller|light|health|health:battery+down70|
+health-battery-strength|dark|health|health:battery+down55|
+health-battery-strength-light|light|health|health:battery+down55|
 health-battery-bottom|dark|health|health:battery+bottom|
 health-battery-unread|light|health|health:battery|unread
 health-battery-quiet|dark|health|health:battery|quiet

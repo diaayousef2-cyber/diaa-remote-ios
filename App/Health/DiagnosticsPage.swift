@@ -198,9 +198,9 @@ private struct PartsCard: View {
     VStack(alignment: .leading, spacing: 10) {
       if health.whole {
         Tiles(minimum: 145) {
-          door(.faults, "Fault codes", "What each means, and earlier reads", false)
+          door(.faults, "What each means", "With earlier reads", false)
           ForEach(glance) { one in door(one.section, one.title, one.detail, one.warn) }
-          door(.consumption, "Consumption", "Electric and fuel curves", false)
+          door(.consumption, "Curves", "Electric and fuel", false)
         }
       } else {
         Button { open(.faults) } label: {
@@ -221,8 +221,9 @@ private struct PartsCard: View {
 
   private func tile(_ section: HealthSection, _ title: String, _ detail: String, _ warn: Bool, _ opens: Bool) -> some View {
     VStack(alignment: .leading, spacing: 10) {
-      HStack(alignment: .top) {
-        IconBadge(symbol: section.symbol, tint: warn ? .dWarning : section.tint, size: 38)
+      HStack(spacing: 8) {
+        IconBadge(symbol: section.symbol, tint: warn ? .dWarning : section.tint, size: 30)
+        Text(section.title).font(.caption.weight(.semibold)).foregroundStyle(Color.dMuted).lineLimit(1).minimumScaleFactor(0.75)
         Spacer(minLength: 0)
         if warn {
           Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.dWarning).accessibilityLabel("Worth a look")
@@ -232,8 +233,7 @@ private struct PartsCard: View {
         }
       }
       VStack(alignment: .leading, spacing: 2) {
-        if title != section.title { Text(section.title).font(.caption2.weight(.semibold)).foregroundStyle(Color.dMuted) }
-        Text(title).font(.subheadline.weight(.bold)).foregroundStyle(Color.dText).contentTransition(.opacity)
+        Text(title.isEmpty ? "—" : title).font(.subheadline.weight(.bold)).foregroundStyle(Color.dText).contentTransition(.opacity)
         Text(detail).font(.caption).foregroundStyle(Color.dMuted).contentTransition(.opacity)
       }
       .multilineTextAlignment(.leading)

@@ -11,7 +11,7 @@ struct ReadoutRow: Identifiable, Equatable {
 
 /// A status item's picture in words and numbers: the meaning of each part lives here only.
 enum Readout {
-  private static let none = "–"
+  private static let none = "—"
 
   /// Where charging stops: "80%" of a battery's limit.
   private static func goal(_ live: [String: Double]) -> String { live["limit"].map { "\(number($0))%" } ?? "Limit" }
@@ -105,7 +105,7 @@ enum Readout {
         if near { nearest = min(nearest ?? cm, cm) }
         row(name, near ? number(cm) + " cm" : "Clear", !near ? .normal : cm < 60 ? .alert : .warn)
       }
-      headline = nearest.map { "Nearest \(number($0)) cm" } ?? "Nothing near"
+      headline = nearest.map { "Nearest \(number($0)) cm" } ?? (live.isEmpty ? none : "Nothing near")
       tone = nearest.map { $0 < 60 ? .alert : .warn } ?? .normal
     case "belts":
       for (key, name) in [
@@ -115,7 +115,7 @@ enum Readout {
         row(name, belt == nil ? none : belt == 1 ? "Buckled" : "Not buckled", belt == 1 ? .good : .normal)
       }
       let driver = live["driver"]
-      headline = driver == nil ? "" : driver == 1 ? "Driver buckled" : "Driver not buckled"
+      headline = driver == nil ? none : driver == 1 ? "Driver buckled" : "Driver not buckled"
       tone = driver != nil && driver != 1 ? .warn : .normal
     case "power":
       let kw = live["power"] ?? live["volt"].flatMap { volt in live["amp"].map { volt * $0 / 1000 } }
