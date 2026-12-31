@@ -165,7 +165,7 @@ private struct CarWidget: View {
             CarView(pose: pose, beams: true).frame(maxHeight: .infinity).padding(.top, -26).opacity(car?.current == true ? 1 : 0.75)
             ClimateGlance(item: climate).frame(maxWidth: .infinity)
           }
-          HeroState(pose: pose, known: known)
+          HeroState(pose: pose, known: known, doors: Readout.doorsKnown(car?.live ?? [:]))
           PanelAge(panel: panel)
         }
       } else {
@@ -176,7 +176,7 @@ private struct CarWidget: View {
               RollingText(text: Show.percent(battery?.live["level"]), size: 28)
               Text(battery?.live["range"].map { Show.whole($0) + " km" } ?? "").font(.subheadline.weight(.medium)).foregroundStyle(Color.dMuted)
             }
-            DoorWords(pose: pose, known: known)
+            DoorWords(pose: pose, known: Readout.doorsKnown(car?.live ?? [:]))
             Text(climate?.live["inside"].map { Show.number($0) + "° inside" } ?? "").font(.footnote).foregroundStyle(Color.dMuted)
             PanelAge(panel: panel)
           }
@@ -209,9 +209,10 @@ private struct DoorWords: View {
     let open: Int = pose.doors.filter { $0 > 0 }.count + (pose.hood > 0 ? 1 : 0) + (pose.trunk > 0 ? 1 : 0)
     let windows: Int = pose.windows.filter { $0 > 0.02 }.count
     let calm: Bool = open == 0 && windows == 0
+    let known: Bool = known || !calm
     VStack(alignment: .leading, spacing: 4) {
-      Label(!known || pose.lock == 0 ? "—" : pose.lock == 2 ? "Locked" : "Unlocked", systemImage: pose.lock == 1 ? "lock.open.fill" : "lock.fill")
-        .foregroundStyle(!known || pose.lock == 0 ? Color.dMuted : pose.lock == 2 ? .dSuccess : .dWarning)
+      Label(pose.lock == 0 ? "—" : pose.lock == 2 ? "Locked" : "Unlocked", systemImage: pose.lock == 1 ? "lock.open.fill" : "lock.fill")
+        .foregroundStyle(pose.lock == 0 ? Color.dMuted : pose.lock == 2 ? .dSuccess : .dWarning)
       Label(
         !known ? "—" : calm ? "All closed" : open > 0 ? "\(open) open" + (windows > 0 ? ", \(windows) windows" : "") : windows == 1 ? "1 window open" : "\(windows) windows open",
         systemImage: open > 0 ? "car.side.front.open.fill" : "car.side.fill")
@@ -234,7 +235,7 @@ private struct DoorsWidget: View {
         if size != .small { CarView(pose: pose).frame(width: 60) }
         VStack(alignment: .leading, spacing: 10) {
           if size == .small { Image(systemName: pose.lock == 1 ? "lock.open.fill" : "lock.fill").font(.title).foregroundStyle(pose.lock == 0 ? Color.dMuted : pose.lock == 2 ? .dSuccess : .dWarning) }
-          DoorWords(pose: pose, known: car?.live.isEmpty == false)
+          DoorWords(pose: pose, known: Readout.doorsKnown(car?.live ?? [:]))
         }
       }
     }

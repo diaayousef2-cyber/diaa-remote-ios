@@ -6,6 +6,8 @@ import SwiftUI
 struct HeroState: View {
   let pose: CarPose
   let known: Bool
+  /// Whether every door was read.
+  let doors: Bool
 
   private var open: Int {
     let doors: Int = pose.doors.filter { $0 > 0 }.count
@@ -29,9 +31,11 @@ struct HeroState: View {
         symbol: pose.lock == 2 ? "lock.fill" : "lock.open.fill",
         text: pose.lock == 2 ? "Locked" : "Unlocked", tint: pose.lock == 2 ? .dSuccess : .dWarning)
     }
-    HeroChip(
-      symbol: open == 0 ? "car.side.fill" : "car.side.front.open.fill",
-      text: open == 0 ? "All closed" : "\(open) open", tint: open == 0 ? .dSuccess : .dWarning)
+    if doors || open > 0 {
+      HeroChip(
+        symbol: open == 0 ? "car.side.fill" : "car.side.front.open.fill",
+        text: open == 0 ? "All closed" : "\(open) open", tint: open == 0 ? .dSuccess : .dWarning)
+    }
     if windows > 0 {
       HeroChip(
         symbol: "window.vertical.open", text: windows == 1 ? "1 window" : "\(windows) windows",

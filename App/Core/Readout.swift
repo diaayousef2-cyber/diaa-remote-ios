@@ -38,8 +38,7 @@ enum Readout {
       headline = lock == 2 ? "Locked" : lock == 1 ? "Unlocked" : none
       tone = lock == 1 ? .warn : lock == 2 ? .good : .normal
       let doors = openDoors(live)
-      let doorsKnown = ["door_fl", "door_fr", "door_rl", "door_rr"].contains { live[$0] != nil }
-      row("Doors", !doorsKnown ? none : doors.isEmpty ? "Closed" : "Open: " + doors.joined(separator: " "), doors.isEmpty ? .normal : .warn)
+      row("Doors", doors.isEmpty ? (doorsKnown(live) ? "Closed" : none) : "Open: " + doors.joined(separator: " "), doors.isEmpty ? .normal : .warn)
       let hood = live["hood"].map { $0 > 0 }
       row("Hood", openClosed(hood), hood == true ? .warn : .normal)
       let trunk = live["trunk"]
@@ -173,6 +172,9 @@ enum Readout {
   }
 
   static func unit(_ value: Double?, _ unit: String) -> String { value.map { number($0) + unit } ?? none }
+
+  /// Every door was read: only then "all closed" can be said.
+  static func doorsKnown(_ live: [String: Double]) -> Bool { ["door_fl", "door_fr", "door_rl", "door_rr"].allSatisfy { live[$0] != nil } }
 
   static func openDoors(_ live: [String: Double]) -> [String] {
     [("door_fl", "FL"), ("door_fr", "FR"), ("door_rl", "RL"), ("door_rr", "RR")].filter { (live[$0.0] ?? 0) > 0 }.map(\.1)
