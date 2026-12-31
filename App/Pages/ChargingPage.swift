@@ -8,6 +8,8 @@ struct ChargingPage: View {
 
   var body: some View {
     let charge = session.charge
+    // Two minutes at least: a shorter curve says nothing.
+    let curve: Bool = charge.history.count > 1 && charge.history[charge.history.count - 1].0.timeIntervalSince(charge.history[0].0) >= 120
     let plugged = charge.known && (charge.plugged || charge.plug == 5)
     ScrollView {
       VStack(spacing: 14) {
@@ -18,7 +20,7 @@ struct ChargingPage: View {
           HealthColumns {
             if plugged && session.online { PlugCard().transition(.dArrive) }
             ScheduleCard().appearStagger(2)
-            if charge.history.count > 1 { ChargeChart().transition(.dArrive) }
+            if curve { ChargeChart().transition(.dArrive) }
             ChargeEvents().appearStagger(3)
             NoticeCard().appearStagger(4)
           }
@@ -26,7 +28,7 @@ struct ChargingPage: View {
       }
       .pageColumn(1120)
       .animation(.dSmooth, value: session.online)
-      .animation(.dSmooth, value: charge.history.count > 1)
+      .animation(.dSmooth, value: curve)
       .animation(.dSmooth, value: plugged)
       .animation(.dSmooth, value: "\(charge.state ?? 0) \(charge.paused) \(charge.latched)")
     }
